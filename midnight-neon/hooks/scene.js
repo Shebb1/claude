@@ -551,8 +551,8 @@ export function renderScene(state, design, note = '', mode = '', now = 0) {
     const { active, counts } = activity(state)
     const orchOn = state.phase === 'work'
     const items = beltItems(st)
-    ST.forEach((F, i) => items.push({ d: F.d, x: F.x, svg: figure(st, F, col[F.m], active.has(i)) }))
-    items.push({ d: ORCH.d, x: ORCH.x, svg: figure(st, ORCH, col.orch, orchOn) })
+    ST.forEach((F, i) => items.push({ d: F.d, x: F.x, fig: true, svg: figure(st, F, col[F.m], active.has(i)) }))
+    items.push({ d: ORCH.d, x: ORCH.x, fig: true, svg: figure(st, ORCH, col.orch, orchOn) })
     // The package: at a station, or riding back into the chat once. While it
     // travels it is drawn above the belt, so the rails never cover it.
     let riding = ''
@@ -578,7 +578,11 @@ export function renderScene(state, design, note = '', mode = '', now = 0) {
     if (st.beltShadow) out += `<polygon points="${pts([...PATH.outer.map(q => P(q[0] + 0.15, q[1] - 0.1, 0)), ...PATH.inner.slice().reverse().map(q => P(q[0] + 0.15, q[1] - 0.1, 0))])}" fill="${st.beltShadow}" filter="url(#${k}-blur)"/>`
     out += wallSvg(st) + boardSvg(st, state, active)
     out += chatSvg(st, state)
-    out += items.map(i => i.svg).join('') + riding
+    // The riding package goes over the belt but under the figures that stand
+    // beside it, so it passes behind them instead of over their heads. Only
+    // figures behind the back of the belt stay under it.
+    const front = i => i.fig && i.d < Y1
+    out += items.filter(i => !front(i)).map(i => i.svg).join('') + riding + items.filter(front).map(i => i.svg).join('')
     if (st.link) {
       const a = P(ORCH.x, ORCH.d, headTop(st, ORCH) - 0.2)
       for (const idx of active.keys()) {

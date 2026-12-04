@@ -4,26 +4,39 @@ Claude-Code-Theme (Mod). Folgt dem Hell/Dunkel-Modus des Systems.
 
 - Tag: helle, natürliche Farben (warmes Papier, Ton-Orange)
 - Abend: Mitternachtsblau/-lila mit Neon-Komplementärakzenten
-- Panel "Halle 3" (`/halle`): isometrische Fabrikhalle. Blockfiguren zeigen live, was die Sitzung tut.
-- Zwei Designs, je mit Tag und Nacht, beide in der warmen Holzwerkstatt mit Hängelampen: „Claude“ mit Claudes Blockfiguren und „Claude Figuren“ mit der Crew aus großen Köpfen am Laptop (Mütze, Kopfhörer, Brille je Rolle).
+- Panel „Halle 3“ (`/halle`): isometrische Fabrikhalle, in der Figuren live zeigen, was die Sitzung tut
 
-## Was die Halle zeigt
+## Installieren
+
+```
+/plugin install midnight-neon --marketplace Shebb1/claude
+```
+
+Aktualisieren, danach Claude Code neu starten:
+
+```
+claude plugin marketplace update shebb1-claude
+claude plugin update midnight-neon@shebb1-claude
+```
+
+## Die Halle
+
+Zwei Designs, beide jeweils mit Tag und Nacht, in einer warmen Holzwerkstatt mit Hängelampen:
+
+- **Claude** (Standard): Claudes Blockfiguren mit `> <`-Augen
+- **Claude Figuren**: Crew mit großen Köpfen am Laptop, Mütze, Kopfhörer oder Brille je Rolle
+
+Oben im Panel: Auswahl „Design“, „Größe“ (50–200 %) und Knopf Hell/Dunkel. Alle drei bleiben über Sitzungen hinweg gespeichert.
 
 | Ereignis der Sitzung | In der Halle |
 | --- | --- |
-| Turn startet | Orchestrator legt eine Aufgabe aufs Band |
-| Agent startet | Figur mit Hut ihres Modells bezieht eine Station, Kiste rollt an |
-| Werkzeugaufruf | Sprechblase mit dem Werkzeug über der Figur |
-| SendMessage, AskUserQuestion | Zettel fliegt |
-| Agent beendet seinen Lauf | Figur ist fertig, Bericht fliegt zum Orchestrator |
-| Turn endet | Gebündeltes Ergebnis landet beim Orchestrator |
+| Frage ohne Agenten | Paket fährt zur Station des Modells, das im Chat gewählt ist |
+| Agent startet | Paket wird zum Playbook und fährt die Stationen in Reihenfolge ab, die Figur arbeitet (Ring, Nicken) |
+| Agent beendet seinen Lauf | Station stempelt das Paket, Tafel hakt den Schritt ab |
+| Turn endet | Paket rollt über das Band zurück in den Chat |
 
-Farben und Szene zeichnen nur Desktop- und Mobile-Client. Im Terminal zeigt das Panel eine Textliste.
+Im Terminal zeigt das Panel eine Textliste statt der Zeichnung.
 
-## Dateien
-- `hooks/register.tsx`: Farben, Ereignisse, Panel
-- `hooks/scene.js`: zeichnet die Halle als SVG aus dem Zustand
-- `types/index.d.ts`: Zustand der Halle
-- `previews/halle-theme.html`: Vorschau mit Beispielablauf, Tag und Abend
-- `previews/theme-vorschau.html`: frühere Farbvorschau
-- `previews/fliessband-3d-entwurf.html`: früherer 3D-Entwurf (three.js)
+Vorschau ohne Sitzung: `previews/halle-vorschau.html` im Browser öffnen. Die Seite spielt einen Beispielablauf mit beiden Designs ab.
+
+Weiterentwickeln: siehe [ENTWICKLUNG.md](ENTWICKLUNG.md).
