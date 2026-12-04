@@ -267,7 +267,8 @@ export const register: Register = on => {
     const sized = await read($, zoom)
     const percent = isZoom(sized) ? sized : 100
     const { Box, Button, Select, Text } = $.ui.resolve(e)
-    const picker = (
+    // With a single design there is nothing to pick.
+    const picker = DESIGNS.length < 2 ? null : (
       <Select
         key="design"
         label="Design"
