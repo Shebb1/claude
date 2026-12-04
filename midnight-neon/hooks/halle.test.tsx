@@ -34,8 +34,8 @@ test('a message puts the package at the planners, the picker switches designs', 
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('claude')
-  await ui.select({ key: 'design', value: 'neon' })
-  expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('neon')
+  await ui.select({ key: 'design', value: 'claude3d' })
+  expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('claude3d')
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☀ Hell')
   await ui.press({ key: 'mode' })
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☾ Dunkel')
