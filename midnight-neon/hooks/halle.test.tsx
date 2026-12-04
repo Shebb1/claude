@@ -33,6 +33,8 @@ test('a message puts the package at the planners, the picker switches designs', 
   await term.unmount()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // An image, not a frame that reloads (and flashes) on every redraw.
+  expect((await ui.find({ type: 'Svg' }))?.props.isInteractive).toBeUndefined()
   expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('claude')
   await ui.select({ key: 'design', value: 'figuren' })
   expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('figuren')

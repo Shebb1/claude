@@ -292,11 +292,14 @@ export const register: Register = on => {
       const width = Math.max(160, Math.round((fit * percent) / 100))
       const height = Math.round(width / ASPECT)
 
+      // Drawn as an image, not in an interactive frame: a frame reloads, and
+      // flashes white, on every new drawing; an image swaps in place and its
+      // SMIL animations still play. The hall needs no hover.
       // The hall fills the pane's width at its own proportions; the design
       // picker sits on the drawing, the log is drawn into it.
       return (
         <Box flexDirection="column" position="relative">
-          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now())} alt={describeScene(state)} width={width} height={height} isInteractive />
+          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now())} alt={describeScene(state)} width={width} height={height} />
           <Box position="absolute" top={0} left={1} flexDirection="row" gap={1}>
             {picker}
             <Select

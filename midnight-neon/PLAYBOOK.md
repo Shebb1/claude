@@ -37,6 +37,7 @@ Obersten offenen Punkt aus dem Backlog nehmen. Unklar? Erst präzisieren, dann b
 - [x] 0.5.0: Nur noch Design „Claude“, neu „Claude 3D“ (Holzwerkstatt, Sockel, Hängelampen)
 - [x] 0.6.0: Nur noch Claude 3D, Crew-Figuren wie in den Vorlagen, Rand ums ganze Band, ohne Sockel und Orchestrator-Kiste
 - [x] 0.7.0: Zwei Designs: „Claude“ (Blockfiguren) und „Claude Figuren“ (Crew), je Tag und Nacht
+- [x] 0.7.1: Kein weißes Aufblitzen mehr beim Neuzeichnen (Bild statt Rahmen)
 - [ ] Dauer des Auftrags auf dem Schild beim Orchestrator
 - [ ] Tote Felder `orchTool`, `tool`, `counts.tools` nutzen oder entfernen
 - [ ] `previews/halle-designs.html` zeigt noch die alten Designs: aktualisieren oder löschen
