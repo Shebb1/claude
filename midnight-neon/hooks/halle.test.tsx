@@ -14,7 +14,7 @@ const PANE = {
   },
 } as const
 
-test('a message puts the package at the planners, the light switch flips the hall', async ($, on) => {
+test('a message puts the package at the planners, the picker switches designs', async ($, on) => {
   on('command.register', () => ({ value: { command: 'halle' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   // The model chosen in the chat: a plain question goes to its station.
@@ -33,8 +33,9 @@ test('a message puts the package at the planners, the light switch flips the hal
   await term.unmount()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // One design only: no design picker, the light switch stays.
-  expect(await ui.find({ type: 'Select', key: 'design' })).toBeUndefined()
+  expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('claude')
+  await ui.select({ key: 'design', value: 'figuren' })
+  expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('figuren')
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☀ Hell')
   await ui.press({ key: 'mode' })
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☾ Dunkel')

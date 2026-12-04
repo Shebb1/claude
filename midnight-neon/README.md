@@ -5,7 +5,7 @@ Claude-Code-Theme (Mod). Folgt dem Hell/Dunkel-Modus des Systems.
 - Tag: helle, natürliche Farben (warmes Papier, Ton-Orange)
 - Abend: Mitternachtsblau/-lila mit Neon-Komplementärakzenten
 - Panel "Halle 3" (`/halle`): isometrische Fabrikhalle. Blockfiguren zeigen live, was die Sitzung tut.
-- Design „Claude 3D“: warme Holzwerkstatt mit Hängelampen, die Crew mit großen Köpfen sitzt am Laptop (Mütze, Kopfhörer, Brille je Rolle), hell und dunkel.
+- Zwei Designs, je mit Tag und Nacht, beide in der warmen Holzwerkstatt mit Hängelampen: „Claude“ mit Claudes Blockfiguren und „Claude Figuren“ mit der Crew aus großen Köpfen am Laptop (Mütze, Kopfhörer, Brille je Rolle).
 
 ## Was die Halle zeigt
 

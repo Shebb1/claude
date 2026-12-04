@@ -122,13 +122,13 @@ function beltItems(st) {
 
 // ---------- figures ----------
 function headTop(st, F) {
-  return 1.65 * (F.scale || 1)
+  return (st.fig.kind === 'crew' ? 1.65 : 1.15) * (F.scale || 1)
 }
 function figure(st, F, col, act) {
   let s = ''
   const B = P(F.x, F.d, 0)
   if (act && st.activeUnder) s += st.activeUnder(st.k, F, B, col)
-  const body = crew(st, F, col)
+  const body = st.fig.kind === 'crew' ? crew(st, F, col) : clawd(st, F)
   return s + (act ? bob(body, 4) : body)
 }
 
@@ -181,6 +181,45 @@ const ICON = {
   doc: '<path d="M-6,-9 H3 L7,-5 V9 H-6 Z M-3,-2 H4 M-3,2 H4 M-3,6 H2"/>',
   bug: '<ellipse rx="5" ry="7"/><path d="M-5,-2 H-10 M5,-2 H10 M-5,4 H-9 M5,4 H9 M0,-7 V7"/>',
   star: '<path d="M0,-10 V10 M-8.7,-5 L8.7,5 M-8.7,5 L8.7,-5"/>',
+}
+
+// Claude's own little block creature: orange body, ">  <" eyes, four legs,
+// stub arms, and a prop per role (hat on top, item in the right hand).
+const CL0 = { top: '#e8906f', front: '#d97757', side: '#b85f44' }
+const CL_LEG0 = { top: '#e08a6b', front: '#c9654a', side: '#a9523b' }
+function clawd(st, F) {
+  const sc = F.scale || 1, x = F.x, d = F.d, fz = d - 0.21 * sc, CL = st.fig.cl || CL0, CL_LEG = st.fig.leg || CL_LEG0
+  const Q = (dx, z) => P(x + dx * sc, fz, z * sc)
+  let s = ''
+  for (const lx of [-0.23, -0.08, 0.08, 0.23]) s += cbox(x + lx * sc, d - 0.08 * sc, 0, 0.09 * sc, 0.12 * sc, 0.3 * sc, CL_LEG)
+  s += cbox(x - 0.37 * sc, d, 0.46 * sc, 0.1 * sc, 0.16 * sc, 0.13 * sc, CL)
+  s += cbox(x, d, 0.3 * sc, 0.64 * sc, 0.42 * sc, 0.44 * sc, CL)
+  s += cbox(x + 0.37 * sc, d, 0.46 * sc, 0.1 * sc, 0.16 * sc, 0.13 * sc, CL)
+  if (st.fig.shine) s += poly([Q(-0.32, 0.3), Q(0.32, 0.3), Q(0.32, 0.74), Q(-0.32, 0.74)], `url(#${st.k}-shine)`)
+  const eye = a => `<polyline points="${pts(a)}" fill="none" stroke="#2a170f" stroke-width="${r1(2.6 * sc)}" stroke-linecap="round" stroke-linejoin="round"/>`
+  if (F.hat === 'shades') {
+    s += poly([Q(-0.24, 0.6), Q(-0.03, 0.6), Q(-0.05, 0.49), Q(-0.22, 0.49)], '#16110e') + poly([Q(0.03, 0.6), Q(0.24, 0.6), Q(0.22, 0.49), Q(0.05, 0.49)], '#16110e') + line(Q(-0.03, 0.58), Q(0.03, 0.58), '#16110e', 2)
+  } else {
+    s += eye([Q(-0.17, 0.61), Q(-0.09, 0.545), Q(-0.17, 0.48)]) + eye([Q(0.17, 0.61), Q(0.09, 0.545), Q(0.17, 0.48)])
+  }
+  const tz = 0.74
+  const T = (dx, z) => P(x + dx * sc, d, z * sc)
+  if (F.hat === 'crown') s += poly([T(-0.2, tz), T(0.2, tz), T(0.22, tz + 0.2), T(0.11, tz + 0.1), T(0, tz + 0.23), T(-0.11, tz + 0.1), T(-0.22, tz + 0.2)], '#f2c14e', { stroke: '#b88a1e', sw: 1 })
+  if (F.hat === 'beret') { const c = T(0.02, tz + 0.04); s += `<ellipse cx="${r1(c[0])}" cy="${r1(c[1])}" rx="${r1(0.3 * S * sc)}" ry="${r1(0.1 * S * sc)}" fill="#c84b5a"/><circle cx="${r1(c[0])}" cy="${r1(c[1] - 0.09 * S * sc)}" r="${r1(2.4 * sc)}" fill="#a83a48"/>` }
+  if (F.hat === 'cap') { const c = T(0, tz); s += `<path d="M${r1(c[0] - 0.24 * S * sc)},${r1(c[1])} a${r1(0.24 * S * sc)},${r1(0.18 * S * sc)} 0 0 1 ${r1(0.48 * S * sc)},0 z" fill="#f2cf3f"/>` + poly([T(0.18, tz), T(0.46, tz - 0.02), T(0.4, tz + 0.04), T(0.16, tz + 0.05)], '#e0b92c') + `<circle cx="${r1(c[0])}" cy="${r1(c[1] - 0.18 * S * sc)}" r="${r1(2.2 * sc)}" fill="#e0b92c"/>` }
+  if (F.hat === 'tophat') s += cbox(x, d, tz * sc, 0.48 * sc, 0.4 * sc, 0.04 * sc, '#1f1a18') + cbox(x, d, (tz + 0.04) * sc, 0.32 * sc, 0.28 * sc, 0.3 * sc, '#1f1a18') + cbox(x, d, (tz + 0.06) * sc, 0.33 * sc, 0.29 * sc, 0.06 * sc, '#c84b5a')
+  if (F.hat === 'shades') s += cbox(x, d, tz * sc, 0.5 * sc, 0.36 * sc, 0.05 * sc, '#3a2c25')
+  const H = P(x + 0.5 * sc, d - 0.05, 0.56 * sc), hx = r1(H[0]), hy = r1(H[1])
+  const item = {
+    book: `<rect x="${hx - 6}" y="${hy - 10}" width="14" height="17" rx="1.5" fill="#6b4fa8"/><rect x="${hx - 4}" y="${hy - 8}" width="10" height="13" fill="#efe6ff" opacity=".25"/>`,
+    palette: `<ellipse cx="${hx}" cy="${hy}" rx="11" ry="8" fill="#f1e3c8"/><circle cx="${hx - 5}" cy="${hy - 2}" r="2" fill="#e25555"/><circle cx="${hx}" cy="${hy - 4}" r="2" fill="#4f7be0"/><circle cx="${hx + 5}" cy="${hy - 1}" r="2" fill="#3fae7c"/><circle cx="${hx + 1}" cy="${hy + 3}" r="2" fill="#f2c14e"/>`,
+    paper: `<rect x="${hx - 6}" y="${hy - 11}" width="13" height="16" fill="#f6f1e7" transform="rotate(10 ${hx} ${hy})"/><line x1="${hx - 3}" y1="${hy - 6}" x2="${hx + 4}" y2="${hy - 5}" stroke="#b9ad99"/><line x1="${hx - 3}" y1="${hy - 2}" x2="${hx + 4}" y2="${hy - 1}" stroke="#b9ad99"/>`,
+    clip: `<rect x="${hx - 7}" y="${hy - 11}" width="15" height="19" rx="1.5" fill="#a77a4a"/><rect x="${hx - 5}" y="${hy - 8}" width="11" height="14" fill="#f6f1e7"/><rect x="${hx - 3}" y="${hy - 13}" width="7" height="4" rx="1" fill="#8a8f96"/>`,
+    pen: `<rect x="${hx - 6}" y="${hy - 11}" width="13" height="16" fill="#f6f1e7"/><line x1="${hx - 3}" y1="${hy - 5}" x2="${hx + 4}" y2="${hy - 5}" stroke="#d9534f" stroke-width="1.5"/><line x1="${hx + 2}" y1="${hy + 6}" x2="${hx + 11}" y2="${hy - 9}" stroke="#d9534f" stroke-width="2.5" stroke-linecap="round"/>`,
+    glass: `<circle cx="${hx}" cy="${hy - 3}" r="7" fill="#bfe3ff" fill-opacity=".5" stroke="#5a5f66" stroke-width="2"/><line x1="${hx + 5}" y1="${hy + 2}" x2="${hx + 10}" y2="${hy + 8}" stroke="#5a5f66" stroke-width="3" stroke-linecap="round"/>`,
+    clapper: `<rect x="${hx - 8}" y="${hy - 6}" width="17" height="12" fill="#1f1a18"/><path d="M${hx - 8},${hy - 6} l17,-5 l0,4 l-17,5 z" fill="#f6f1e7"/><line x1="${hx - 4}" y1="${hy - 8}" x2="${hx - 1}" y2="${hy - 4}" stroke="#1f1a18" stroke-width="2"/><line x1="${hx + 2}" y1="${hy - 10}" x2="${hx + 5}" y2="${hy - 6}" stroke="#1f1a18" stroke-width="2"/>`,
+  }[F.hold] || ''
+  return s + `<g transform="translate(${hx} ${hy}) scale(1.35) translate(${-hx} ${-hy})">${item}</g>`
 }
 
 // ---------- package ----------
@@ -373,10 +412,51 @@ const ring = (k, B, c, glow) => `<ellipse cx="${r1(B[0])}" cy="${r1(B[1])}" rx="
 
 export const DESIGNS = [
 {
-  // Claude 3D: the warm workshop of the "Claude Workforce" pictures. Plush,
+  // Claude: the same warm workshop with Claude's block creatures.
+  // The warm workshop of the "Claude Workforce" pictures. Plush,
   // big-headed crew at their laptops, wooden plank floor,
   // pendant lamps whose light cones fall onto the hall.
-  k: 'claude3d', name: 'Claude 3D', font: "'Segoe UI', system-ui, sans-serif",
+  k: 'claude', name: 'Claude', font: "'Segoe UI', system-ui, sans-serif",
+  col: { fable: '#f2c14e', opus: '#c84b5a', sonnet: '#4f7be0', haiku: '#5fbf4a', orch: '#d97757' },
+  fig: {
+    kind: 'clawd', shine: true,
+    cl: { top: '#f5a77d', front: '#e3895f', side: '#b8653f' },
+    leg: { top: '#e99470', front: '#cf7350', side: '#a85a39' },
+  },
+  pkg: { top: '#f6e6cf', front: '#ead3b2', side: '#cfb28a', tape: '#e3895f', stroke: '#9c7a52', sw: 0.6, stampStroke: '#fff' },
+  opts: { gap: 0.3, railW: 1.6, glow: true }, lab: { size: 11, weight: 700, rx: 11 },
+  night: { bg1: '#7a4a2a', bg2: '#2a160c', fT: '#8a5a36', fF: '#5e3a20', fS: '#4a2c18', line: '#6e4528', bT: '#3b2416', bS: '#2a190f', bStripe: '#5a3a24', rail: '#ffb468', wall: '#5a3a26', panel: '#2a180d', panel2: '#46301f', text: '#fff1e0', muted: '#d2b294', accent: '#ff9a3c', accentText: '#2a1205', comp: '#8fd16a', compText: '#13240a', labelBg: '#f6e3c8f0', labelFg: '#2a1a10', shadow: '#1e0f06' },
+  day: { bg1: '#fff6e8', bg2: '#f0dcc0', fT: '#e9c79c', fF: '#c99c6c', fS: '#b0855a', line: '#d4ad7f', bT: '#7a5236', bS: '#5c3c26', bStripe: '#94694a', rail: '#e3895f', wall: '#f1dcc0', panel: '#fffaf2', panel2: '#f5e6d0', text: '#2c1d12', muted: '#8a6a50', accent: '#e3895f', accentText: '#ffffff', comp: '#4f7be0', labelBg: '#fffaf2f0', labelFg: '#2c1d12', shadow: '#9a7450' },
+  paint: (p, n) => ({
+    defs: k => bgDef(k, p, true) + vigDef(k, n ? '#140803' : '#a07850', n ? 0.6 : 0.25) + poolDef(k, '#ffc27a', n ? 0.5 : 0.3) +
+      `<linearGradient id="${k}-skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8b874"/><stop offset=".65" stop-color="#e58a3c"/><stop offset="1" stop-color="#c96a26"/></linearGradient>` +
+      `<linearGradient id="${k}-soft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>` +
+      `<linearGradient id="${k}-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd9a0" stop-opacity="${n ? 0.32 : 0.16}"/><stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/></linearGradient>`,
+    bg: k => bgRect(k),
+    floor: k => {
+      // Warm wooden planks, a little grain, a glowing pool under every station.
+      let s = slabOf(p)
+      for (let d = FD0 + 0.5; d < FD1; d += 0.5) s += line(P(FX0, d), P(FX1, d), shade(p.fT, -0.18), 1, ' opacity=".55"')
+      for (let x = FX0 + 1.3, i = 0; x < FX1; x += 1.7, i++) for (let d = FD0 + (i % 2) * 0.5; d < FD1 - 0.01; d += 1) s += line(P(x, d), P(x, Math.min(FD1, d + 0.5)), shade(p.fT, -0.22), 1, ' opacity=".5"')
+      return s + pools(k)
+    },
+    overlay: k => {
+      let s = ''
+      for (const x of [180, 450, 720]) {
+        s += `<polygon points="${x - 14},96 ${x + 14},96 ${x + 150},${VH - 80} ${x - 150},${VH - 80}" fill="url(#${k}-cone)"/>`
+        s += `<line x1="${x}" y1="0" x2="${x}" y2="78" stroke="${n ? '#2a170c' : '#7a5236'}" stroke-width="2"/>`
+        s += `<path d="M${x - 26},98 Q${x},62 ${x + 26},98 Z" fill="${n ? '#3a2416' : '#8a5e3c'}"/>`
+        s += `<ellipse cx="${x}" cy="98" rx="14" ry="5" fill="#ffe2b0"${n ? ` filter="url(#${k}-glow)"` : ''}/>`
+      }
+      return s + vig(k)
+    },
+  }),
+},
+{
+  // Claude Figuren: the warm workshop of the "Claude Workforce" pictures. Plush,
+  // big-headed crew at their laptops, wooden plank floor,
+  // pendant lamps whose light cones fall onto the hall.
+  k: 'figuren', name: 'Claude Figuren', font: "'Segoe UI', system-ui, sans-serif",
   col: { fable: '#f2c14e', opus: '#c84b5a', sonnet: '#4f7be0', haiku: '#5fbf4a', orch: '#d97757' },
   fig: { kind: 'crew' },
   pkg: { top: '#f6e6cf', front: '#ead3b2', side: '#cfb28a', tape: '#e3895f', stroke: '#9c7a52', sw: 0.6, stampStroke: '#fff' },
@@ -430,7 +510,7 @@ function resolve(d, mode) {
     ...d.paint(p, n),
   }
 }
-export const DEFAULT_DESIGN = 'claude3d'
+export const DEFAULT_DESIGN = 'claude'
 // Width over height of the drawing.
 export const ASPECT = VW / VH
 
