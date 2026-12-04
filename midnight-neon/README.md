@@ -24,7 +24,6 @@ Farben und Szene zeichnen nur Desktop- und Mobile-Client. Im Terminal zeigt das 
 - `hooks/register.tsx`: Farben, Ereignisse, Panel
 - `hooks/scene.js`: zeichnet die Halle als SVG aus dem Zustand
 - `types/index.d.ts`: Zustand der Halle
-- `PLAYBOOK.md`: Ablauf für jede neue Version, mit Backlog
 - `previews/halle-theme.html`: Vorschau mit Beispielablauf, Tag und Abend
 - `previews/theme-vorschau.html`: frühere Farbvorschau
 - `previews/fliessband-3d-entwurf.html`: früherer 3D-Entwurf (three.js)
