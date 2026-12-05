@@ -26,7 +26,7 @@ Zwei Designs, beide jeweils mit Tag und Nacht, in einer warmen Holzwerkstatt mit
 - **Claude** (Standard): Claudes Blockfiguren mit `> <`-Augen
 - **Claude Figuren**: Crew mit großen Köpfen am Laptop, Mütze, Kopfhörer oder Brille je Rolle
 
-Oben im Panel: Auswahl „Design“, „Größe“ (50–200 %) und Knopf Hell/Dunkel. Alle drei bleiben über Sitzungen hinweg gespeichert.
+Oben im Panel, im Kopf „Halle 3“ mit Status und Auftrag: Auswahl „Design“, „Größe“ (50–200 %) und Knopf Hell/Dunkel. Alle drei bleiben über Sitzungen hinweg gespeichert.
 
 | Ereignis der Sitzung | In der Halle |
 | --- | --- |

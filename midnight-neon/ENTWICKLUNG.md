@@ -60,6 +60,7 @@ Der Standard steht in `DEFAULT_DESIGN`. Gibt es nur ein Design, blendet das Pane
 - **Glow-Filter in `userSpaceOnUse`:** Sonst verschwinden waagerechte Linien wie der Rand des Bands, weil sie keine Höhe haben.
 - **SVG-Grenze:** Höchstens 131 072 Zeichen. Der volle Zustand braucht etwa 95 000. Neue Details sparsam halten.
 - **Szene ist Deko:** Fehler beim Schreiben des Zustands gehen über `safely` ins Log, nie in den Turn.
+- **Kopfzeile:** Auf Desktop zeichnet das Panel den Kopf (Knöpfe, Titel, Status, Auftrag) als echte Zeile über dem SVG, `renderScene(..., header = false)`. Nie Knöpfe absolut über das SVG legen: Zellen und Bildpixel skalieren verschieden.
 - **Ungenutzt:** `orchTool`, `tool` und `counts.tools` im Zustand werden nicht mehr gefüllt. Werkzeugaufrufe werden absichtlich nicht gezeichnet, weil jedes Neuzeichnen pro Werkzeug ruckelte.
 
 ## Prüfen
@@ -76,7 +77,7 @@ Vorschau neu bauen nach Änderungen an `scene.js`: Den Teil zwischen `<script>` 
 ## Veröffentlichen
 
 1. `version` in `.claude-plugin/plugin.json` erhöhen.
-2. Committen und auf den Standard-Branch des Repos pushen. Er heißt `ccr-2196b413-30xo62`, nicht `main`. Von dort installiert der Marktplatz.
+2. Committen und auf den Standard-Branch des Repos pushen. Er heißt `main`. Von dort installiert der Marktplatz.
 3. Lokal aktualisieren:
    ```
    claude plugin marketplace update shebb1-claude

@@ -3,7 +3,7 @@ import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
 import type { FloorModel, FloorState, FloorWorker } from '../types'
 import { makeColors } from './make-colors.js'
-import { ASPECT, DEFAULT_DESIGN, DESIGNS, STATIONS, describeScene, renderScene } from './scene.js'
+import { ASPECT, DEFAULT_DESIGN, DESIGNS, STATIONS, describeScene, renderScene, statusText, taskText } from './scene.js'
 
 // Tag: helle, natürliche Claude-Farben (warmes Papier, Ton-Orange).
 // Abend: Mitternachtsblau/-lila mit Neon-Komplementärakzenten.
@@ -287,7 +287,7 @@ export const register: Register = on => {
       const { Svg } = $.ui.resolve(e)
       // Fit the pane: as wide as its cells say, no taller than its room, then the person's percent.
       const cols = e.props.bodyColumns
-      const rows = e.props.scroll.bodyRows
+      const rows = Math.max(4, e.props.scroll.bodyRows - 4) // 4 rows go to the header
       const fit = Math.min(cols * CELL_W, rows * CELL_H * ASPECT)
       const width = Math.max(160, Math.round((fit * percent) / 100))
       const height = Math.round(width / ASPECT)
@@ -295,12 +295,12 @@ export const register: Register = on => {
       // Drawn as an image, not in an interactive frame: a frame reloads, and
       // flashes white, on every new drawing; an image swaps in place and its
       // SMIL animations still play. The hall needs no hover.
-      // The hall fills the pane's width at its own proportions; the design
-      // picker sits on the drawing, the log is drawn into it.
+      // The header is a real row above the drawing, not laid over it: cells and
+      // drawing pixels scale apart, so an overlay never lines up at every size.
       return (
-        <Box flexDirection="column" position="relative">
-          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now())} alt={describeScene(state)} width={width} height={height} />
-          <Box position="absolute" top={0} left={1} flexDirection="row" gap={1}>
+        <Box flexDirection="column">
+          <Box flexDirection="column" borderStyle="round" paddingX={1}>
+          <Box flexDirection="row" gap={1} flexWrap="wrap">
             {picker}
             <Select
               key="zoom"
@@ -326,7 +326,13 @@ export const register: Register = on => {
             >
               {shade === 'dunkel' ? '☀ Hell' : '☾ Dunkel'}
             </Button>
+            <Box flexGrow={1} />
+            <Text bold>Halle 3</Text>
+            <Text inverse={state.phase === 'work' || state.phase === 'done'}> {statusText(state)} </Text>
           </Box>
+          <Text dimColor wrap="truncate-end">{taskText(state)}</Text>
+          </Box>
+          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now(), false)} alt={describeScene(state)} width={width} height={height} />
         </Box>
       )
     }

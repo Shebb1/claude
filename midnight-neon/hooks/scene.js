@@ -312,16 +312,18 @@ function labelSvg(st, said, col, counts) {
 
 // The header across the top: the hall's name, what was asked, and how far it
 // is. Its top left corner stays free for the pane's design picker.
+export const statusText = state => ({ idle: 'wartet auf Auftrag', work: 'arbeitet …', done: 'Fertig: Ergebnis geprüft', stopped: 'Abgebrochen' })[state.phase]
+export const taskText = state => state.task ? 'Auftrag: ' + cut(state.task, 84) : 'Noch kein Auftrag. Schreib eine Nachricht, dann rollt das Paket los.'
 function headerSvg(st, state) {
   const c = st.chat, font = `font-family="${st.font}"`
-  const status = { idle: 'wartet auf Auftrag', work: 'arbeitet …', done: 'Fertig: Ergebnis geprüft', stopped: 'Abgebrochen' }[state.phase]
+  const status = statusText(state)
   const on = state.phase === 'done' || state.phase === 'work'
   const sw = status.length * 8.2 + 26
   let s = `<rect x="16" y="12" width="${VW - 32}" height="88" rx="12" fill="${c.screen}" stroke="${c.stroke || 'none'}" stroke-width="1"/>`
   s += `<text x="${r1(VW - 32 - sw - 16)}" y="46" text-anchor="end" font-size="24" font-weight="700" fill="${c.text}" ${font}>Halle 3</text>`
   s += `<rect x="${r1(VW - 32 - sw)}" y="24" width="${r1(sw)}" height="30" rx="15" fill="${on ? c.accent : c.ai}"${on ? '' : ` stroke="${c.aiStroke || c.stroke || 'none'}"`}/>`
   s += `<text x="${r1(VW - 32 - sw / 2)}" y="44" text-anchor="middle" font-size="14.5" font-weight="650" fill="${on ? (c.accentText || '#111') : c.text}" ${font}>${status}</text>`
-  s += `<text x="32" y="84" font-size="15.5" font-weight="500" fill="${c.muted || c.text}" ${font}>${esc(state.task ? 'Auftrag: ' + cut(state.task, 84) : 'Noch kein Auftrag. Schreib eine Nachricht, dann rollt das Paket los.')}</text>`
+  s += `<text x="32" y="84" font-size="15.5" font-weight="500" fill="${c.muted || c.text}" ${font}>${esc(taskText(state))}</text>`
   return s
 }
 const wallSvg = st => box(FX0, FD1, 0, FX1 - FX0, 0.2, WALL, st.wall || st.chat.frame, { stroke: st.chat.stroke, sw: st.chat.sw })
@@ -543,7 +545,8 @@ function activity(state) {
   return { active, counts }
 }
 
-export function renderScene(state, design, note = '', mode = '', now = 0) {
+// header = false: the panel draws the header itself, with its controls in it.
+export function renderScene(state, design, note = '', mode = '', now = 0, header = true) {
   const st = resolve(DESIGNS.find(d => d.k === design) || DESIGNS[0], mode)
   SNAP = st.snap || 0
   try {
@@ -595,7 +598,7 @@ export function renderScene(state, design, note = '', mode = '', now = 0) {
     if (orchOn && state.orchTool) said.set(-1, state.orchTool)
     out += labelSvg(st, said, col, counts)
     if (st.overlay) out += st.overlay(k, state)
-    out += logSvg(st, state.log) + headerSvg(st, state)
+    out += logSvg(st, state.log) + (header ? headerSvg(st, state) : '')
     if (note) out += `<text x="${VW - 12}" y="${VH - 8}" text-anchor="end" font-size="11" fill="${st.label.fill}" opacity=".45" font-family="${st.font}">${esc(note)}</text>`
     return out + '</svg>'
   } finally {
