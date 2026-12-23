@@ -554,7 +554,7 @@ function forge(state, note, mode, now) {
   const who = state.pkg > 5 ? state.from : state.pkg
   const solo = !state.playbook && who >= 0 && state.phase !== 'idle'
   const steps = solo ? [all[0], { name: ST[who].name, status: state.phase === 'work' ? 'run' : state.phase === 'stopped' ? 'stop' : 'done' }, all[all.length - 1]] : all
-  return renderForge({ state, mode, now, note, active, counts, roles: ST.map(F => F.role), steps })
+  return renderForge({ state, mode, now, note, active, counts, roles: ST.map(F => F.role), steps, words: i => (state.playbook ? ST[i].role : SOLO[ST[i].m]) })
 }
 
 // header = false: the panel draws the header itself, with its controls in it.

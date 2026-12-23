@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
-import type { FloorModel, FloorState, FloorWorker } from '../types'
+import type { FloorLeg, FloorModel, FloorState, FloorWorker } from '../types'
 import { makeColors } from './make-colors.js'
+import { addLeg, crewOf } from './forge.js'
 import { ASPECT, DEFAULT_DESIGN, DESIGNS, STATIONS, describeScene, renderScene, statusText, taskText } from './scene.js'
 
 // Tag: helle, natürliche Claude-Farben (warmes Papier, Ton-Orange).
@@ -52,13 +53,14 @@ const EMPTY: FloorState = {
   movedAt: 0,
   playbook: false,
   lead: -1,
+  route: [],
   stamps: [],
   workers: [],
   counts: { done: 0, tools: 0 },
   log: [],
 }
 
-const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-5' })
+const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-6' })
 const design = atom({ plugin: 'midnight-neon', key: 'design' } as const, DEFAULT_DESIGN, { shape: 'design-1' })
 // The drawing's size in percent of what the pane's cells suggest. The engine
 // gives a pane's size in text cells, not pixels: CELL_W and CELL_H are the
@@ -107,6 +109,23 @@ const HOME: Record<FloorModel, number> = { fable: 0, opus: 1, haiku: 2, sonnet: 
 // order; it never runs backwards. The drawing times the trip from `movedAt`.
 const moveTo = (s: FloorState, to: number): FloorState =>
   to <= s.pkg ? s : { ...s, from: s.pkg, pkg: to, moving: true, movedAt: Date.now(), stamps: s.pkg >= 0 && !s.stamps.includes(s.pkg) ? [...s.stamps, s.pkg] : s.stamps }
+
+// Who has the job now: the last figure it was given to.
+const holder = (s: FloorState): number => s.route[s.route.length - 1]?.to ?? s.lead
+// A model joins. If the holder is done, it passes the job on; while others
+// still work, the model chosen in the chat hands out the next part.
+const handOver = (s: FloorState, to: number): FloorLeg[] => {
+  const has = holder(s)
+  const busy = s.workers.some(w => w.status === 'run')
+  const from = busy || !s.playbook ? s.lead : has
+
+  if (from < 0 || crewOf(from) === crewOf(to)) {
+    // The same figure goes on by itself; it now stands for its new step.
+    return s.route.map((l, i) => (i === s.route.length - 1 && crewOf(l.to) === crewOf(to) ? { ...l, to } : l))
+  }
+
+  return addLeg(s.route, { kind: busy ? 'share' : 'pass', from, to }, Date.now())
+}
 
 // The scene is decoration: a failed write must never get in the way of a turn or a tool.
 const safely = async ($: EngineInterface, fn: (s: FloorState) => FloorState): Promise<void> => {
@@ -177,6 +196,7 @@ export const register: Register = on => {
         task: e.text.replace(/\s+/g, ' ').slice(0, 80),
         pkg: HOME[chosen],
         lead: HOME[chosen],
+        route: addLeg([], { kind: 'fetch', from: -1, to: HOME[chosen] }, Date.now()),
         from: -1,
         moving: true,
         movedAt: Date.now(),
@@ -203,6 +223,7 @@ export const register: Register = on => {
 
         return {
           ...moveTo(base, station),
+          route: handOver(s, station),
           phase: 'work',
           workers: [...base.workers.filter(w => w.id !== id), { id, model, label: e.description.slice(0, 40), station, status: 'run' as const, tool: '' }].slice(-12),
           log: logged(base, `${stationName(station)}: ${e.description.slice(0, 40)}`),
@@ -227,6 +248,7 @@ export const register: Register = on => {
 
       await safely($, s => ({
         ...moveTo(s, 6),
+        route: holder(s) < 0 ? s.route : addLeg(s.route, { kind: 'done', from: holder(s), to: -1 }, Date.now()),
         phase: ok ? ('done' as const) : ('stopped' as const),
         orchTool: '',
         workers: s.workers.filter(w => w.status !== 'run'),

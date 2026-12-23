@@ -20,52 +20,70 @@ const DOCK = { x: META.dock[0], y: META.dock[1], u: META.dock[2] }
 const inward = i => (home(i).x > DOCK.x ? -1 : 1)
 const near = (i, from) => { const h = home(i), side = from.x < h.x ? -1 : 1; return { x: h.x + side * h.u * 1.85, y: h.y + h.u * 0.12, u: h.u } }
 
-// Who does what in this state, as one track of moments per figure.
-function choreograph(state, work) {
-  const rest = i => (work.has(i) ? { pose: 'work', say: work.get(i) } : { pose: 'idle', say: '' })
-  const tr = CREW.map((_, i) => [{ t: 0, ...home(i), flip: inward(i), ...rest(i) }]), marks = []
+// How long each leg of a job's way takes, in seconds.
+const LEN = { fetch: 3.6, share: 3.8, pass: 3.8, done: 5 }
+export const crewOf = station => OF[station] ?? 2
+
+// The job's way through the forge, a queue of legs that each play in full:
+// fetch: the chosen model takes it from the anvil. share: that model hands out
+// a part while others still work. pass: whoever finished hands it to the next.
+// done: the last one brings it back. Finished legs are dropped, the last stays.
+export function addLeg(route, leg, now) {
+  const end = l => l.at + LEN[l.kind] * 1000
+  const prev = route[route.length - 1], rest = route.filter((l, i) => end(l) > now || i === route.length - 1)
+  // Answered before the job was even fetched: work on it for a moment first.
+  const wait = prev && end(prev) > now ? end(prev) + (leg.kind === 'done' ? 1300 : 0) : now
+  return [...rest, { ...leg, at: wait }]
+}
+
+// Who does what, as one track of moments per figure, from the first leg on.
+function choreograph(state, work, roles) {
+  const route = state.route || [], t0 = route.length ? route[0].at : 0
+  const final = route.find(l => l.kind === 'done')
+  const gets = (i, from) => route.some(l => l.at >= from && l.to >= 0 && OF[l.to] === i)
+  const lead = state.lead >= 0 ? OF[state.lead] : -1
+  // What a figure does between legs, as seen at time `at`.
+  const rest = (i, at) => {
+    if (gets(i, at)) return { pose: 'idle', say: '' }
+    if (work.has(i)) return { pose: 'work', say: work.get(i) }
+    if (final && final.at >= at && OF[final.from] === i) return { pose: 'work', say: roles(final.from) }
+    if (state.phase === 'work' && state.playbook && i === lead) return { pose: 'idle', say: 'verteilt' }
+    return { pose: 'idle', say: '' }
+  }
+  const tr = CREW.map((_, i) => [{ t: 0, ...home(i), flip: inward(i), ...rest(i, t0) }]), marks = []
   const last = i => tr[i][tr[i].length - 1]
-  const start = (i, o) => Object.assign(tr[i][0], o)
   const put = (i, t, o) => tr[i].push({ ...last(i), ...o, t, move: 0 })
   const fly = (i, t, to, pose, dur = 1.25) => { put(i, t, { pose, flip: to.x < last(i).x - 2 ? -1 : 1 }); tr[i].push({ ...last(i), ...to, t, move: dur }); return t + dur }
-  const settle = (i, t) => put(i, t, { flip: inward(i), ...rest(i) })
-  const { pkg, moving, lead } = state
-  if (!moving || pkg < 0) return { tr, marks }
-  // A playbook starts with the model chosen in the chat: it has the job already.
-  const from = state.from >= 0 ? state.from : state.playbook && lead >= 0 ? lead : -1
-  const a = from >= 0 ? OF[from] : -1
-  if (pkg > 5) { // bring it back to the anvil
-    if (a < 0) return { tr, marks }
-    const ok = state.phase !== 'stopped'
-    start(a, { pose: 'carry', say: ok ? 'schließt ab' : 'bricht ab' })
-    let t = fly(a, 0.7, DOCK, 'carry', 1.5)
-    marks.push({ t: t + 0.4, end: t + 2.2, ok }); put(a, t + 0.4, { pose: 'idle', say: ok ? 'fertig' : 'abgebrochen' })
-    settle(a, fly(a, t + 1.2, home(a), 'fly', 1.5))
-    return { tr, marks }
+  for (const l of route) {
+    const T = (l.at - t0) / 1000, after = l.at + 1, settle = (i, t) => put(i, t, { flip: inward(i), ...rest(i, after) })
+    if (l.kind === 'fetch') {
+      const b = OF[l.to]; marks.push({ t: T, end: T + 1.75 })
+      let t = fly(b, T + 0.5, DOCK, 'fly'); put(b, t, { pose: 'carry', say: 'nimmt an' }); settle(b, fly(b, t + 0.6, home(b), 'carry'))
+    } else if (l.kind === 'done') {
+      const a = OF[l.from], ok = state.phase !== 'stopped'
+      put(a, T, { pose: 'carry', say: ok ? 'schließt ab' : 'bricht ab' })
+      const t = fly(a, T + 0.7, DOCK, 'carry', 1.5)
+      marks.push({ t: t + 0.4, end: t + 2.2, ok }); put(a, t + 0.4, { pose: 'idle', say: ok ? 'fertig' : 'abgebrochen' })
+      settle(a, fly(a, t + 1.2, home(a), 'fly', 1.5))
+    } else {
+      const a = OF[l.from], b = OF[l.to], share = l.kind === 'share'
+      put(a, T, { pose: 'carry', say: share ? `verteilt an ${CREW[b].name}` : `übergibt an ${CREW[b].name}` })
+      const t = fly(a, T + 0.3, near(b, home(a)), 'carry'), at = last(a)
+      put(a, t, { flip: home(b).x < at.x ? -1 : 1, say: null }); put(b, t, { flip: at.x < home(b).x ? -1 : 1, pose: 'idle', say: share ? `bekommt Teil von ${CREW[a].name}` : `übernimmt von ${CREW[a].name}` })
+      put(a, t + 0.5, { pose: 'idle' }); put(b, t + 0.5, { pose: 'carry' }); settle(b, t + 1.3)
+      settle(a, fly(a, t + 1.0, home(a), 'fly'))
+    }
   }
-  const b = OF[pkg]
-  if (a === b) return { tr, marks }
-  if (a < 0) { // fetch it at the anvil
-    marks.push({ t: 0, end: 1.75 }); start(b, { pose: 'idle', say: '' })
-    let t = fly(b, 0.5, DOCK, 'fly'); put(b, t, { pose: 'carry', say: 'nimmt an' }); settle(b, fly(b, t + 0.6, home(b), 'carry'))
-    return { tr, marks }
-  }
-  // hand it over in person
-  start(a, { pose: 'carry', say: `übergibt an ${CREW[b].name}` }); start(b, { pose: 'idle', say: '' })
-  const t = fly(a, 0.3, near(b, home(a)), 'carry'), at = last(a)
-  put(a, t, { flip: home(b).x < at.x ? -1 : 1, say: null }); put(b, t, { flip: at.x < home(b).x ? -1 : 1, say: `übernimmt von ${CREW[a].name}` })
-  put(a, t + 0.5, { pose: 'idle' }); put(b, t + 0.5, { pose: 'carry' }); settle(b, t + 1.3)
-  settle(a, fly(a, t + 1.0, home(a), 'fly'))
-  return { tr, marks }
+  return { tr, marks, t0 }
 }
 
 // active: station -> words; steps: the board's rows with their status.
-export function renderForge({ state, mode, now, note, active, counts, roles, steps }) {
+export function renderForge({ state, mode, now, note, active, counts, roles, steps, words }) {
   const n = mode !== 'hell', work = new Map()
   for (const [st, say] of active) if (!work.has(OF[st])) work.set(OF[st], (say || roles[st]) + ((counts.get(st) || 0) > 1 ? ` ×${counts.get(st)}` : ''))
-  const { tr, marks } = choreograph(state, work)
-  // Timed from the trip's start: a redraw picks every figure up where it is.
-  const gone = state.moving && state.movedAt && now ? Math.max(0, (now - state.movedAt) / 1000) : 0
+  const { tr, marks, t0 } = choreograph(state, work, words)
+  // Timed from the first leg's start: a redraw picks every figure up where it is.
+  const gone = t0 && now ? Math.max(0, (now - t0) / 1000) : 0
   const beg = t => `begin="${(t - gone).toFixed(2)}s"`
   const flip2 = (from, to, t) => (from === to ? '' : `<set attributeName="opacity" to="${to}" ${beg(t)} fill="freeze"/>`)
   // Shows its content whenever test holds along the track.
@@ -84,11 +102,14 @@ export function renderForge({ state, mode, now, note, active, counts, roles, ste
     const w = txt.length * 12.4 + 56, half = w * h.u / 200 + 8, dx = r1((Math.max(0, half - h.x) - Math.max(0, h.x + half - W)) * 100 / h.u), y = r1(-FH * FEET)
     return `<g transform="translate(${dx} ${y})"><rect x="${r1(-w / 2)}" y="-14" width="${r1(w)}" height="38" rx="19" fill="${on ? (n ? '#fff3e4' : '#2b211c') : (n ? '#17110e' : '#fffaf4')}" fill-opacity="${on ? 1 : 0.88}"/><circle cx="${r1(-w / 2 + 20)}" cy="5" r="6.5" fill="${c.col}"/><text x="11" y="13" text-anchor="middle" font-size="23" font-weight="650" fill="${on ? (n ? '#2a170f' : '#fff6ec') : (n ? '#f3e7dc' : '#2c2018')}">${esc(txt)}</text></g>`
   }
+  // Everyone who finished a step leaves a stamp in their colour on the sheet.
+  const stamps = [...new Set(state.stamps.map(crewOf))].map((c, k) => `<circle cx="${16 + k * 17}" cy="-116" r="7" fill="${CREW[c].col}" stroke="#fff" stroke-width="2"/>`).join('')
   const figure = i => {
     const q = tr[i], h = q[0]
     let body = ''
     for (const p of ['idle', 'carry', 'fly']) body += shown(q, k => k.pose === p, use(p))
     body += shown(q, k => k.pose === 'work', `<g>${use('work1')}<animate attributeName="opacity" values="1;0" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g><g opacity="0">${use('work2')}<animate attributeName="opacity" values="0;1" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g>`)
+    if (stamps) body += shown(q, k => k.pose === 'carry' || k.pose === 'work', stamps)
     body = `<g>${body}<animateTransform attributeName="transform" type="translate" values="0 0;0 -1.5;0 -4;0 -5;0 -4;0 -1.5;0 0" dur="${r1(2.6 + i * 0.3)}s" repeatCount="indefinite"/></g>`
     let turn = '', go = '', grow = ''
     for (let k = 1; k < q.length; k++) {
@@ -103,7 +124,7 @@ export function renderForge({ state, mode, now, note, active, counts, roles, ste
   // The ring under whoever works, in that model's colour. By day it does not glow.
   const rings = CREW.map((c, i) => { const h = home(i); return shown(tr[i], k => k.pose === 'work', `<ellipse cx="${h.x}" cy="${h.y}" rx="${r1(h.u * 0.98)}" ry="${r1(h.u * 0.44)}" fill="${n ? c.col : 'none'}" fill-opacity=".22" stroke="${c.col}" stroke-width="4" stroke-dasharray="14 9"><animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.4s" repeatCount="indefinite"/></ellipse>`) }).join('')
   const [px, py] = META.portal
-  const job = marks.map(m => `<g opacity="${m.t ? 0 : 1}"><g transform="translate(${px} ${r1(py - 34)})"><rect x="-27" y="-19" width="54" height="38" rx="4" fill="${n ? '#ffb05c' : '#fff6e8'}" fill-opacity="${n ? 0.55 : 1}" stroke="${n ? '#ffe9c8' : '#b5491f'}" stroke-width="2.5"/><path d="${!m.t ? 'M-17 -8h30M-17 1h20M-17 10h26' : m.ok ? 'M-11 1l8 8l15-17' : 'M-9 -9l18 18M9 -9l-18 18'}" fill="none" stroke="${!m.t ? (n ? '#fff3dc' : '#b5491f') : m.ok ? (n ? '#ffffff' : '#2f8a57') : '#d8433b'}" stroke-width="${m.t ? 5 : 3}" stroke-linecap="round" stroke-linejoin="round"/></g>${m.t ? flip2(0, 1, m.t) : ''}${flip2(1, 0, m.end)}</g>`).join('')
+  const job = marks.map(m => `<g opacity="${m.ok === undefined && !m.t ? 1 : 0}"><g transform="translate(${px} ${r1(py - 34)})"><rect x="-27" y="-19" width="54" height="38" rx="4" fill="${n ? '#ffb05c' : '#fff6e8'}" fill-opacity="${n ? 0.55 : 1}" stroke="${n ? '#ffe9c8' : '#b5491f'}" stroke-width="2.5"/><path d="${m.ok === undefined ? 'M-17 -8h30M-17 1h20M-17 10h26' : m.ok ? 'M-11 1l8 8l15-17' : 'M-9 -9l18 18M9 -9l-18 18'}" fill="none" stroke="${m.ok === undefined ? (n ? '#fff3dc' : '#b5491f') : m.ok ? (n ? '#ffffff' : '#2f8a57') : '#d8433b'}" stroke-width="${m.ok === undefined ? 3 : 5}" stroke-linecap="round" stroke-linejoin="round"/></g>${m.ok === undefined && !m.t ? '' : flip2(0, 1, m.t)}${flip2(1, 0, m.end)}</g>`).join('')
   // The board on the wall: every step in a playbook, just the one model otherwise.
   const [x0, y0, x1, y1] = META.board, bw = x1 - x0, bh = y1 - y0, ink = n ? '#f3e7dc' : '#2c2018', soft = n ? '#a8988c' : '#7d6b5a', acc = n ? '#ffa35c' : '#b5491f'
   const cols = steps.length > 4 ? 2 : 1, rh = (bh - 48) / 4, fs = Math.min(17, r1(rh * 0.72))

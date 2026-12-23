@@ -10,6 +10,9 @@ export type FloorWorker = {
   tool: string
 }
 
+// One leg of a job's way through the forge, between stations; -1 is the anvil.
+export type FloorLeg = { kind: 'fetch' | 'share' | 'pass' | 'done'; from: number; to: number; at: number }
+
 export type FloorState = {
   phase: 'idle' | 'work' | 'done' | 'stopped'
   task: string
@@ -25,6 +28,8 @@ export type FloorState = {
   playbook: boolean
   // The station of the model chosen in the chat: it holds a job before a playbook starts.
   lead: number
+  // The legs still to play or playing, in order. Only the forge draws them.
+  route: FloorLeg[]
   stamps: number[]
   workers: FloorWorker[]
   counts: { done: number; tools: number }

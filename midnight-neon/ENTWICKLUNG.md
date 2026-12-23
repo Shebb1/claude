@@ -27,7 +27,7 @@ Alles, was man für eine neue Version wissen muss.
 4. Zeichenreihenfolge: Band und Figuren hinter dem Band, dann das fahrende Paket, dann die übrigen Figuren. So fährt das Paket hinter den Figuren am Band entlang statt über ihre Köpfe.
 
 Gespeicherte Werte (Atom und `$.store`, über Sitzungen): `design`, `mode` (`hell`/`dunkel`), `zoom`.
-Ändert sich die Form eines Atoms, muss sein `shape` hochgezählt werden (aktuell `floor-5`, `design-1`, `zoom-1`, `mode-1`).
+Ändert sich die Form eines Atoms, muss sein `shape` hochgezählt werden (aktuell `floor-6`, `design-1`, `zoom-1`, `mode-1`).
 
 ## Stationen
 
@@ -60,7 +60,13 @@ Der Standard steht in `DEFAULT_DESIGN`. Gibt es nur ein Design, blendet das Pane
 ### Schmiede
 
 - `renderScene` gibt das Design `schmiede` an `forge.js` weiter. Die sechs Stationen werden dort auf vier Figuren abgebildet (`OF`), der Orchestrator fehlt.
-- `lead` im Zustand merkt sich das im Chat gewählte Modell. Startet ein Playbook, übergibt diese Figur den Auftrag an das erste Modell.
+- `lead` im Zustand merkt sich das im Chat gewählte Modell.
+- `route` ist die Warteschlange der Übergaben. Jede spielt ganz ab, die nächste startet erst danach (`addLeg`):
+  - `fetch`: das gewählte Modell holt den Auftrag am Amboss
+  - `pass`: wer fertig ist, übergibt an das nächste Modell
+  - `share`: arbeiten andere noch, verteilt das gewählte Modell den nächsten Teil
+  - `done`: das letzte Modell liefert ab
+- Jeder erledigte Schritt hinterlässt einen farbigen Stempel auf dem Auftrag.
 - Bewegungen sind einfache Animationen, die nacheinander starten, ohne `keyTimes`: Die App hielt solche schon am ersten Punkt fest und sprang am Ende.
 - Bilder neu rechnen: `THREE_DIR=<Ordner von three> node 3d-kit/server.mjs`, dann `figure.html` und `halls.html` auf Port 8741 öffnen. Die Ergebnisse landen in `3d-kit/out/` (Ordner vorher anlegen) und kommen als `data:`-URLs in `forge-assets.js`.
 
