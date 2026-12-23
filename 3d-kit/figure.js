@@ -84,6 +84,7 @@ export function makeFigure() {
     small.visible = big.visible = jets.visible = false; l.thigh.rotation.z = 0.07; r.thigh.rotation.z = -0.07
     if (name === 'idle') { set(L, 0.05, 0.2, -0.35); set(R, 0.05, -0.2, -0.35) }
     if (name === 'carry') { set(L, -0.62, 0.02, -1.0); set(R, -0.62, -0.02, -1.0); L.upper.rotation.y = -0.25; R.upper.rotation.y = 0.25; small.visible = true; small.position.set(0, 1.36, 0.62); small.rotation.set(-0.35, 0, 0) }
+    if (name === 'hold') { set(L, -0.7, -0.02, -1.0); set(R, -0.7, 0.02, -1.0); L.upper.rotation.y = -0.25; R.upper.rotation.y = 0.25 }
     if (name === 'work1' || name === 'work2') {
       const up = name === 'work1'
       set(L, up ? -1.0 : -0.6, -0.12, up ? -0.95 : -1.1); set(R, up ? -0.6 : -1.0, 0.12, up ? -1.1 : -0.95)

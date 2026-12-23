@@ -1,5 +1,5 @@
-// The forge ("Schmiede"): the third design. No belt: the rendered model
-// figures fetch a job at the anvil, work on it, hand it to each other in
+// The 3D designs (Schmiede, Sternkerne, Literatur): a room and one figure of its
+// own per model. No belt: the figures fetch a job at the anvil, work on it, hand it to each other in
 // person and bring it back. Room and figures are renders (forge-assets.js);
 // every move is SMIL. Pure: no DOM, no clock.
 //
@@ -7,18 +7,22 @@
 // app has held such an animation at its first value and jumped at the end.
 import { FORGE } from './forge-assets.js'
 
-const W = 900, H = 1000, FEET = 0.878, FH = 375, FW = 250
+const W = 900, H = 1000, FEET = 0.878, FH = 375, FW = 300
 const r1 = n => Math.round(n * 10) / 10
 const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 // One figure per model; the belt designs' six stations map onto these four.
 const CREW = [{ name: 'Fable', col: '#f2b93b' }, { name: 'Opus', col: '#e2566a' }, { name: 'Sonnet', col: '#4f8df0' }, { name: 'Haiku', col: '#3fbf86' }]
 const OF = [0, 1, 3, 2, 1, 0]
-const META = FORGE.meta
-const home = i => { const [x, y, u] = META.st[i]; return { x, y, u } }
-const DOCK = { x: META.dock[0], y: META.dock[1], u: META.dock[2] }
-const inward = i => (home(i).x > DOCK.x ? -1 : 1)
-const near = (i, from) => { const h = home(i), side = from.x < h.x ? -1 : 1; return { x: h.x + side * h.u * 1.85, y: h.y + h.u * 0.12, u: h.u } }
+export const is3d = design => Object.hasOwn(FORGE, design)
+// Where everything stands in one design's room.
+function layout({ st, dock }) {
+  const home = i => { const [x, y, u] = st[i]; return { x, y, u } }
+  const DOCK = { x: dock[0], y: dock[1], u: dock[2] }
+  const inward = i => (home(i).x > DOCK.x ? -1 : 1)
+  const near = (i, from) => { const h = home(i), side = from.x < h.x ? -1 : 1; return { x: h.x + side * h.u * 1.85, y: h.y + h.u * 0.12, u: h.u } }
+  return { home, DOCK, inward, near }
+}
 
 // How long each leg of a job's way takes, in seconds.
 const LEN = { fetch: 3.6, share: 3.8, pass: 3.8, done: 5 }
@@ -28,6 +32,9 @@ export const crewOf = station => OF[station] ?? 2
 // fetch: the chosen model takes it from the anvil. share: that model hands out
 // a part while others still work. pass: whoever finished hands it to the next.
 // done: the last one brings it back. Finished legs are dropped, the last stays.
+// With this many legs still waiting, a new model just starts to work.
+export const isFull = (route, now) => route.filter(l => l.at > now).length >= 3
+
 export function addLeg(route, leg, now) {
   const end = l => l.at + LEN[l.kind] * 1000
   const prev = route[route.length - 1], rest = route.filter((l, i) => end(l) > now || i === route.length - 1)
@@ -37,7 +44,7 @@ export function addLeg(route, leg, now) {
 }
 
 // Who does what, as one track of moments per figure, from the first leg on.
-function choreograph(state, work, roles) {
+function choreograph(state, work, roles, { home, DOCK, inward, near }) {
   const route = state.route || [], t0 = route.length ? route[0].at : 0
   const final = route.find(l => l.kind === 'done')
   const gets = (i, from) => route.some(l => l.at >= from && l.to >= 0 && OF[l.to] === i)
@@ -78,16 +85,25 @@ function choreograph(state, work, roles) {
 }
 
 // active: station -> words; steps: the board's rows with their status.
-export function renderForge({ state, mode, now, note, active, counts, roles, steps, words }) {
+// The panel takes at most 131072 characters and shows nothing beyond. A very busy
+// hall is drawn again with one pose per figure.
+export function renderForge(scene) {
+  const full = draw(scene, false)
+  return full.length < 130000 ? full : draw(scene, true)
+}
+function draw({ design, state, mode, now, note, active, counts, roles, steps, words }, lean) {
+  const A = FORGE[design], META = A.meta, room = layout(META), { home } = room
   const n = mode !== 'hell', work = new Map()
   for (const [st, say] of active) if (!work.has(OF[st])) work.set(OF[st], (say || roles[st]) + ((counts.get(st) || 0) > 1 ? ` ×${counts.get(st)}` : ''))
-  const { tr, marks, t0 } = choreograph(state, work, words)
+  const { tr, marks, t0 } = choreograph(state, work, words, room)
   // Timed from the first leg's start: a redraw picks every figure up where it is.
   const gone = t0 && now ? Math.max(0, (now - t0) / 1000) : 0
   const beg = t => `begin="${(t - gone).toFixed(2)}s"`
   const flip2 = (from, to, t) => (from === to ? '' : `<set attributeName="opacity" to="${to}" ${beg(t)} fill="freeze"/>`)
   // Shows its content whenever test holds along the track.
   const shown = (q, test, svg) => {
+    if (!q.some(test)) return ''
+    if (typeof svg === 'function') svg = svg()
     let on = test(q[0]) ? 1 : 0, s = '', any = on
     const first = on
     for (let i = 1; i < q.length; i++) { const v = test(q[i]) ? 1 : 0; if (i + 1 < q.length && q[i + 1].t === q[i].t) continue; s += flip2(on, v, q[i].t); on = v; any = any || v }
@@ -96,20 +112,28 @@ export function renderForge({ state, mode, now, note, active, counts, roles, ste
   // Eased by its values alone, evenly spaced.
   const glide = (type, a, b, t, dur, f) => `<animateTransform attributeName="transform" type="${type}" ${beg(t)} dur="${dur}s" fill="freeze" values="${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => { const e = k / 8, m = e * e * (3 - 2 * e); return f(a, b, m) }).join(';')}"/>`
   const mix = (a, b, m) => a + (b - a) * m
-  const use = p => `<use href="#f-${p}"/>`
+  // Only the poses this state shows go into the drawing: it has to stay small.
+  const needs = new Set()
+  const use = (i, p) => { const k = A.figs[i][p] && !lean ? p : 'idle'; needs.add(`${i}-${k}`); return `<use href="#f${i}-${k}"/>` }
+  // The job as a sheet of light, held or worked on, with a stamp per finished step.
+  const stamps = [...new Set(state.stamps.map(crewOf))].map((c, k) => `<circle cx="${-34 + k * 17}" cy="26" r="7" fill="${CREW[c].col}" stroke="#fff" stroke-width="2"/>`).join('')
+  const sheet = busy => {
+    const w = busy ? 116 : 78, h = busy ? 80 : 56, ln = [0.72, 0.5, 0.62].slice(0, busy ? 3 : 2)
+    const text = ln.map((l, k) => { const L = r1(w * l); return `<path d="M${-w / 2 + 10} ${r1(-h / 2 + 15 + k * 16)}h${L}" stroke="${n ? '#fff3dc' : '#7a3514'}" stroke-width="4" stroke-linecap="round"${busy ? ` stroke-dasharray="${L}"><animate attributeName="stroke-dashoffset" values="${L};0;0;0" dur="${1.8 + k * 0.5}s" repeatCount="indefinite"/></path>` : '/>'}` }).join('')
+    return `<g transform="translate(${A.figs[0].hold ? 44 : 72} ${busy ? -150 : -138}) skewY(-7)"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="5" fill="${n ? '#ffb05c' : '#ffd9a8'}" fill-opacity="${n ? 0.5 : 0.82}" stroke="${n ? '#ffe9c8' : '#b5491f'}" stroke-width="3"/>${text}${stamps && `<g transform="scale(${busy ? 1 : 0.8})">${stamps}</g>`}</g>`
+  }
   const plate = (i, say) => {
     const c = CREW[i], h = home(i), txt = say ? `${c.name} · ${cut(say, 26)}` : c.name, on = !!say
-    const w = txt.length * 12.4 + 56, half = w * h.u / 200 + 8, dx = r1((Math.max(0, half - h.x) - Math.max(0, h.x + half - W)) * 100 / h.u), y = r1(-FH * FEET)
+    const w = txt.length * 12.4 + 56, half = w * h.u / 200 + 8, dx = r1((Math.max(0, half - h.x) - Math.max(0, h.x + half - W)) * 100 / h.u), y = r1(FH * (A.top[i] - FEET) - 32)
     return `<g transform="translate(${dx} ${y})"><rect x="${r1(-w / 2)}" y="-14" width="${r1(w)}" height="38" rx="19" fill="${on ? (n ? '#fff3e4' : '#2b211c') : (n ? '#17110e' : '#fffaf4')}" fill-opacity="${on ? 1 : 0.88}"/><circle cx="${r1(-w / 2 + 20)}" cy="5" r="6.5" fill="${c.col}"/><text x="11" y="13" text-anchor="middle" font-size="23" font-weight="650" fill="${on ? (n ? '#2a170f' : '#fff6ec') : (n ? '#f3e7dc' : '#2c2018')}">${esc(txt)}</text></g>`
   }
-  // Everyone who finished a step leaves a stamp in their colour on the sheet.
-  const stamps = [...new Set(state.stamps.map(crewOf))].map((c, k) => `<circle cx="${16 + k * 17}" cy="-116" r="7" fill="${CREW[c].col}" stroke="#fff" stroke-width="2"/>`).join('')
   const figure = i => {
     const q = tr[i], h = q[0]
-    let body = ''
-    for (const p of ['idle', 'carry', 'fly']) body += shown(q, k => k.pose === p, use(p))
-    body += shown(q, k => k.pose === 'work', `<g>${use('work1')}<animate attributeName="opacity" values="1;0" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g><g opacity="0">${use('work2')}<animate attributeName="opacity" values="0;1" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g>`)
-    if (stamps) body += shown(q, k => k.pose === 'carry' || k.pose === 'work', stamps)
+    const jets = A.figs[i].hold ? `<path d="M-32 0l9 46l9-46zM14 0l9 46l9-46z" fill="${n ? '#ffd9a0' : '#ffffff'}" opacity=".75"/>` : ''
+    let body = shown(q, k => k.pose === 'idle', () => use(i, 'idle'))
+    body += shown(q, k => k.pose === 'fly', () => `<g transform="rotate(9 0 -150)">${jets}${use(i, 'idle')}</g>`)
+    body += shown(q, k => k.pose === 'carry', () => use(i, 'hold') + sheet(false))
+    body += shown(q, k => k.pose === 'work', () => `<g>${use(i, 'hold')}<animateTransform attributeName="transform" type="rotate" values="-1.6;0;1.6;0;-1.6" dur="1.5s" repeatCount="indefinite"/></g>${sheet(true)}`)
     body = `<g>${body}<animateTransform attributeName="transform" type="translate" values="0 0;0 -1.5;0 -4;0 -5;0 -4;0 -1.5;0 0" dur="${r1(2.6 + i * 0.3)}s" repeatCount="indefinite"/></g>`
     let turn = '', go = '', grow = ''
     for (let k = 1; k < q.length; k++) {
@@ -135,6 +159,7 @@ export function renderForge({ state, mode, now, note, active, counts, roles, ste
     board += `${mark}<text x="${r1(x + 22)}" y="${r1(y)}" font-size="${fs}" font-weight="${status === 'run' ? 700 : 500}" fill="${status === 'wait' ? soft : ink}">${esc(name)}</text>`
   })
   const log = state.log.slice(-3).map((e, i, all) => { const txt = cut(e.replace('Paket rollt aus', 'Auftrag wird abgeliefert'), 44), y = H - 16 - (all.length - 1 - i) * 27; return `<g opacity="${(0.6 + 0.2 * i).toFixed(1)}"><rect x="10" y="${y - 17}" width="${r1(txt.length * 7.9 + 20)}" height="24" rx="8" fill="${n ? '#17110e' : '#fffaf4'}" fill-opacity=".88"/><text x="20" y="${y}" font-size="14" fill="${ink}">${esc(txt)}</text></g>` }).join('')
-  const defs = Object.entries(FORGE.figs).map(([p, d]) => `<image id="f-${p}" x="${-FW / 2}" y="${r1(-FH * FEET)}" width="${FW}" height="${FH}" href="${d}"/>`).join('')
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', system-ui, sans-serif"><defs>${defs}</defs><image width="${W}" height="${H}" href="${FORGE.bg[n ? 'dunkel' : 'hell']}"/>${board}${rings}${job}${CREW.map((_, i) => figure(i)).sort((a, b) => a.y - b.y).map(o => o.svg).join('')}${log}${note ? `<text x="${W - 12}" y="${H - 8}" text-anchor="end" font-size="11" fill="${ink}" opacity=".45">${esc(note)}</text>` : ''}</svg>`
+  const figures = CREW.map((_, i) => figure(i)).sort((a, b) => a.y - b.y).map(o => o.svg).join('')
+  const defs = [...needs].map(k => { const [i, p] = k.split('-'); return `<image id="f${k}" x="${-FW / 2}" y="${r1(-FH * FEET)}" width="${FW}" height="${FH}" href="${A.figs[i][p]}"/>` }).join('')
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', system-ui, sans-serif"><defs>${defs}</defs><image width="${W}" height="${H}" href="${A.bg[n ? 'dunkel' : 'hell']}"/>${board}${rings}${job}${figures}${log}${note ? `<text x="${W - 12}" y="${H - 8}" text-anchor="end" font-size="11" fill="${ink}" opacity=".45">${esc(note)}</text>` : ''}</svg>`
 }

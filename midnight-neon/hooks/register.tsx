@@ -3,7 +3,7 @@ import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
 import type { FloorLeg, FloorModel, FloorState, FloorWorker } from '../types'
 import { makeColors } from './make-colors.js'
-import { addLeg, crewOf } from './forge.js'
+import { addLeg, crewOf, isFull } from './forge.js'
 import { ASPECT, DEFAULT_DESIGN, DESIGNS, STATIONS, describeScene, renderScene, statusText, taskText } from './scene.js'
 
 // Tag: helle, natürliche Claude-Farben (warmes Papier, Ton-Orange).
@@ -123,6 +123,8 @@ const handOver = (s: FloorState, to: number): FloorLeg[] => {
     // The same figure goes on by itself; it now stands for its new step.
     return s.route.map((l, i) => (i === s.route.length - 1 && crewOf(l.to) === crewOf(to) ? { ...l, to } : l))
   }
+
+  if (isFull(s.route, Date.now())) return s.route
 
   return addLeg(s.route, { kind: busy ? 'share' : 'pass', from, to }, Date.now())
 }

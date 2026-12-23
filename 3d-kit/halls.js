@@ -132,7 +132,30 @@ function etagen(scene, n) {
   rbox(13.4, 0.5, 0.2, slab, 0, 7.6, 1.8); plant(-5.8, 7.45, 0.6, 1.3); plant(5.8, 7.45, 0.6, 1.3); plant(-4.7, 7.45, 0.9, 0.95); plant(4.7, 7.45, 0.9, 0.95); for (const q of [-2.5, 2.5]) rbox(0.14, 1, 0.14, dark, q, 7.9, 0.2); point(0xffa050, 20, 0, 2, 0.5, 6); point(0xffa050, 18, 0, 5.6, 0.5, 6)
   return { cam: camera(30, 0, 6.4, 27, 0, 5.0, 0), stations: [V(-3.0, 3.77, 0.55), V(3.0, 3.77, 0.55), V(3.0, 0.02, 0.55), V(-3.0, 0.02, 0.55)], portal: V(0, 0.9, -0.3), dock: V(0, 0.15, 0.6), shaft: true, board: [V(-3.4, 11.2, 0.3), V(3.4, 8.45, 0.3)] }
 }
+// 5. The library: the forge's floor plan, with shelves, rugs and a lectern.
+function bibliothek(scene, n) {
+  const k = kit(scene, n), { mat, box, rbox, cyl, lamp, point, spot, ringFlat, sun } = k
+  scene.background = new THREE.Color(n ? 0x140d0a : 0xe6dac6)
+  if (n) sun(0x8296c8, 0.4, -4, 10, 8, 0x94795f, 0x3f2a1b, 1.6); else sun(0xfff0d6, 3.0, -4, 13, 9, 0xeef4fa, 0xbfa07c, 1.5)
+  const wood = mat(n ? 0x5e3b25 : 0x9c6a42, { roughness: 0.55 }), dark = mat(n ? 0x3a2417 : 0x6e4629, { roughness: 0.5 }), wall = mat(n ? 0x33433c : 0xb9c7b4), brass = mat(0xc99a45, { metalness: 0.8, roughness: 0.3 })
+  const books = [0x8e3040, 0x2f4f8f, 0xc08a35, 0x35705a, 0x6b4a72, 0xd9c9a8].map(c => mat(new THREE.Color(c).multiplyScalar(n ? 0.75 : 1), { roughness: 0.75 }))
+  box(14, 0.3, 14, wood, 0, -0.15, 0); for (let i = 0; i < 20; i++) box(0.02, 0.01, 14, dark, -6.65 + i * 0.7, 0.003, 0)
+  box(14, 7.4, 0.3, wall, 0, 3.7, -6.6); for (const s of [-1, 1]) box(0.3, 7.4, 14, wall, s * 6.9, 3.7, 0)
+  const shelf = (x, z, w, ry) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); rbox(w, 5.6, 0.12, dark, 0, 2.8, -0.3, 0, 0.03, g); for (const s of [-1, 1]) rbox(0.14, 5.7, 0.72, wood, s * w / 2, 2.85, 0, 0, 0.03, g); rbox(w + 0.3, 0.2, 0.85, wood, 0, 5.75, 0, 0, 0.05, g)
+    for (let r = 0; r < 6; r++) { rbox(w, 0.09, 0.66, wood, 0, 0.35 + r * 0.9, 0, 0, 0.02, g); for (let x0 = -w / 2 + 0.14, i = r * 5; x0 < w / 2 - 0.2; i++) { const t = 0.11 + (i * 7 % 4) * 0.025, h = 0.5 + (i * 5 % 5) * 0.055; if (i % 9 !== 4) box(t, h, 0.44, books[(i * 3 + r) % 6], x0 + t / 2, 0.4 + r * 0.9 + h / 2, 0.04, 0, g); x0 += t + 0.012 } } }
+  shelf(-4.9, -6.05, 3.5, 0); shelf(4.9, -6.05, 3.5, 0); shelf(-6.45, -2.2, 3.8, Math.PI / 2); shelf(6.45, -2.2, 3.8, -Math.PI / 2)
+  // the window between the shelves
+  const pane = n ? new THREE.MeshBasicMaterial({ color: 0x27406f }) : new THREE.MeshBasicMaterial({ color: 0xcfe6f5 }); box(3.0, 3.1, 0.1, pane, 0, 2.3, -6.42); for (const x of [-1.5, -0.5, 0.5, 1.5]) rbox(0.1, 3.3, 0.16, wood, x, 2.3, -6.36); for (const y of [0.75, 1.8, 2.85, 3.85]) rbox(3.2, 0.1, 0.16, wood, 0, y, -6.36); if (n) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.34, 40), new THREE.MeshBasicMaterial({ color: 0xfff0cf })); m.position.set(0.9, 3.2, -6.3); scene.add(m) }
+  const st = [[-2.35, -3.9], [2.35, -3.9], [3.75, 2.3], [-3.75, 2.3]], rug = [0xb98a35, 0x8e3040, 0x2f4f8f, 0x35705a]
+  st.forEach(([x, z], i) => { cyl(1.12, 0.04, mat(new THREE.Color(rug[i]).multiplyScalar(n ? 0.7 : 1), { roughness: 0.95 }), x, 0.02, z); ringFlat(0.9, 0.97, mat(0xe6cf9c, { roughness: 0.9 }), x, 0.045, z); spot(0xffd09a, 100, x * 0.92, 6.6, z + 1.2, x, z, 0.44, i < 2) })
+  for (const x of [-3.6, 0, 3.6]) { cyl(0.02, 1.2, dark, x, 6.7, 0.2); cyl(0.42, 0.34, brass, x, 6.0, 0.2, 0.16); cyl(0.3, 0.05, lamp(0xffe6bd), x, 5.82, 0.2) }
+  // the lectern takes the jobs in
+  cyl(1.7, 0.03, mat(n ? 0x5a2430 : 0x9c4350, { roughness: 0.95 }), 0, 0.015, -1.0); ringFlat(1.45, 1.52, mat(0xe6cf9c), 0, 0.034, -1.0); cyl(0.6, 0.14, dark, 0, 0.1, -1.0, 0.5); cyl(0.16, 0.75, wood, 0, 0.5, -1.0, 0.13); const top = rbox(1.25, 0.1, 0.85, wood, 0, 0.93, -1.0, 0, 0.04); top.rotation.x = 0.2; box(1.2, 0.05, 0.05, brass, 0, 0.88, -0.58)
+  for (const s of [-1, 1]) { cyl(0.05, 0.3, brass, s * 0.5, 1.12, -1.25); const o = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), lamp(0xffd992, 0xe9dfc8)); o.position.set(s * 0.5, 1.34, -1.25); scene.add(o) } point(0xffb765, 24, 0, 2.0, -0.7, 7); point(0xffb765, 16, 0, 3.6, -5.2, 7)
+  for (const [x, z] of [[-5.6, 4.6], [5.7, 4.4]]) for (let i = 0; i < 4; i++) rbox(1.0 - i * 0.08, 0.2, 0.7, books[(i * 2 + (x > 0 ? 1 : 0)) % 6], x, 0.1 + i * 0.2, z, i * 0.3, 0.03)
+  return { cam: camera(37, 0, 10.2, 16.6, 0, 1.75, -0.8), stations: st.map(([x, z]) => V(x, 0.05, z)), portal: V(0, 1.05, -1.0), dock: V(0, 0, 0.35), board: [V(-3.55, 7.0, -6.4), V(3.55, 4.25, -6.4)] }
+}
 export const HALLS = [
   { k: 'schmiede', name: 'Schmiede', build: schmiede }, { k: 'leitstand', name: 'Leitstand', build: leitstand },
-  { k: 'hangar', name: 'Hangar', build: hangar }, { k: 'etagen', name: 'Etagen', build: etagen },
+  { k: 'bibliothek', name: 'Bibliothek', build: bibliothek }, { k: 'hangar', name: 'Hangar', build: hangar }, { k: 'etagen', name: 'Etagen', build: etagen },
 ]

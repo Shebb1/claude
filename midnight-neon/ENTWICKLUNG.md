@@ -10,8 +10,8 @@ Alles, was man für eine neue Version wissen muss.
 | `hooks/hooks.json` | lädt `register.tsx` |
 | `hooks/register.tsx` | Theme-Farben, `/halle`, Ereignisse → Zustand, Panel |
 | `hooks/scene.js` | zeichnet die Halle als SVG aus dem Zustand, Designs, Stationen |
-| `hooks/forge.js` | zeichnet das Design „Schmiede“ und seine Bewegungen |
-| `hooks/forge-assets.js` | Bilder der Schmiede (Raum Tag/Nacht, 5 Posen) und Positionen, erzeugt |
+| `hooks/forge.js` | zeichnet die 3D-Designs und ihre Bewegungen |
+| `hooks/forge-assets.js` | je 3D-Design Raum (Tag/Nacht), Figuren und Positionen, erzeugt |
 | `../3d-kit/` | Three.js-Quellen für Figur und Räume |
 | `hooks/make-colors.js` | baut die Theme-Farben aus wenigen Ankerfarben |
 | `hooks/halle.test.tsx` | Test für Panel, Design-Auswahl, Hell/Dunkel |
@@ -57,9 +57,9 @@ Ein Design ist ein Eintrag in `DESIGNS` (`scene.js`):
 
 Der Standard steht in `DEFAULT_DESIGN`. Gibt es nur ein Design, blendet das Panel die Auswahl aus.
 
-### Schmiede
+### 3D-Designs (Schmiede, Sternkerne, Literatur)
 
-- `renderScene` gibt das Design `schmiede` an `forge.js` weiter. Die sechs Stationen werden dort auf vier Figuren abgebildet (`OF`), der Orchestrator fehlt.
+- `renderScene` gibt alle Designs, die in `FORGE` stehen, an `forge.js` weiter. Die sechs Stationen werden dort auf vier Figuren abgebildet (`OF`), der Orchestrator fehlt.
 - `lead` im Zustand merkt sich das im Chat gewählte Modell.
 - `route` ist die Warteschlange der Übergaben. Jede spielt ganz ab, die nächste startet erst danach (`addLeg`):
   - `fetch`: das gewählte Modell holt den Auftrag am Amboss
@@ -68,7 +68,8 @@ Der Standard steht in `DEFAULT_DESIGN`. Gibt es nur ein Design, blendet das Pane
   - `done`: das letzte Modell liefert ab
 - Jeder erledigte Schritt hinterlässt einen farbigen Stempel auf dem Auftrag.
 - Bewegungen sind einfache Animationen, die nacheinander starten, ohne `keyTimes`: Die App hielt solche schon am ersten Punkt fest und sprang am Ende.
-- Bilder neu rechnen: `THREE_DIR=<Ordner von three> node 3d-kit/server.mjs`, dann `figure.html` und `halls.html` auf Port 8741 öffnen. Die Ergebnisse landen in `3d-kit/out/` (Ordner vorher anlegen) und kommen als `data:`-URLs in `forge-assets.js`.
+- Ins Bild kommen nur die Posen, die der Zustand zeigt. Wird es trotzdem zu groß, zeichnet `renderForge` mit einer Pose je Figur. Mehr als drei wartende Übergaben werden nicht eingereiht.
+- Bilder neu rechnen: Ordner `3d-kit/out/` anlegen, dort `THREE_DIR=<Ordner von three> node server.mjs` starten, `figure.html` und `halls.html` auf Port 8741 öffnen, dann `node make-assets.mjs ../midnight-neon/hooks/forge-assets.js`.
 
 ## Was man wissen muss
 

@@ -21,11 +21,15 @@ claude plugin update midnight-neon@shebb1-claude
 
 ## Die Halle
 
-Drei Designs, alle mit Tag und Nacht:
+Fünf Designs, alle mit Tag und Nacht:
 
 - **Claude** (Standard): Claudes Blockfiguren mit `> <`-Augen
 - **Claude Figuren**: Crew mit großen Köpfen am Laptop, Mütze, Kopfhörer oder Brille je Rolle
-- **Schmiede**: 3D-Figuren in Kupferrüstung, ohne Laufband. Sie holen den Auftrag am Amboss ab, bearbeiten ihn, übergeben ihn persönlich an das nächste Modell und liefern ihn wieder ab
+- **Schmiede**: vier Rüstungen in der Werkstatt, Fable gold mit Heiligenschein, Opus rot mit Umhang, Sonnet blau mit Umlaufbahn, Haiku grün
+- **Sternkerne**: schwebende Sterne im Leitstand, je Modell eine andere Zahl von Umlaufbahnen
+- **Literatur**: Fabelbuch, Bücherstapel, Tintenfass und Papierlaterne in der Bibliothek
+
+In den letzten drei gibt es kein Laufband: Die Figuren holen den Auftrag in der Mitte ab, bearbeiten ihn, übergeben ihn persönlich und liefern ihn wieder ab.
 
 Die ersten beiden stehen in einer warmen Holzwerkstatt mit Laufband.
 
