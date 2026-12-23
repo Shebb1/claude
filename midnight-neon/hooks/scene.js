@@ -549,13 +549,12 @@ function activity(state) {
   return { active, counts }
 }
 
-// The 3D designs draw themselves (forge.js); a direct job shows only its one model.
+// The 3D designs draw themselves (forge.js).
 function forge(design, state, note, mode, now) {
   const { active, counts } = activity(state)
-  const all = STEPS.map((step, n) => ({ name: step.name, status: stepStatus(state, active, step, n) }))
-  const who = state.pkg > 5 ? state.from : state.pkg
-  const solo = !state.playbook && who >= 0 && state.phase !== 'idle'
-  const steps = solo ? [all[0], { name: ST[who].name, status: state.phase === 'work' ? 'run' : state.phase === 'stopped' ? 'stop' : 'done' }, all[all.length - 1]] : all
+  // The model in the chat works on its own turn, whatever still runs in the background.
+  if (state.main && !state.playbook && state.lead >= 0 && !active.has(state.lead)) active.set(state.lead, SOLO[ST[state.lead].m])
+  const steps = STEPS.map((step, n) => ({ ...step, status: stepStatus(state, active, step, n) }))
   return renderForge({ design, state, mode, now, note, active, counts, roles: ST.map(F => F.role), steps, words: i => (state.playbook ? ST[i].role : SOLO[ST[i].m]) })
 }
 

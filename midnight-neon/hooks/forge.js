@@ -33,7 +33,7 @@ export const crewOf = station => OF[station] ?? 2
 // a part while others still work. pass: whoever finished hands it to the next.
 // done: the last one brings it back. Finished legs are dropped, the last stays.
 // With this many legs still waiting, a new model just starts to work.
-export const isFull = (route, now) => route.filter(l => l.at > now).length >= 3
+export const isFull = (route, now) => route.filter(l => l.at > now).length >= 5
 
 export function addLeg(route, leg, now) {
   const end = l => l.at + LEN[l.kind] * 1000
@@ -44,16 +44,16 @@ export function addLeg(route, leg, now) {
 }
 
 // Who does what, as one track of moments per figure, from the first leg on.
-function choreograph(state, work, roles, { home, DOCK, inward, near }) {
+function choreograph(state, work, roles, active, { home, DOCK, inward, near }) {
   const route = state.route || [], t0 = route.length ? route[0].at : 0
-  const final = route.find(l => l.kind === 'done')
   const gets = (i, from) => route.some(l => l.at >= from && l.to >= 0 && OF[l.to] === i)
   const lead = state.lead >= 0 ? OF[state.lead] : -1
   // What a figure does between legs, as seen at time `at`.
   const rest = (i, at) => {
     if (gets(i, at)) return { pose: 'idle', say: '' }
     if (work.has(i)) return { pose: 'work', say: work.get(i) }
-    if (final && final.at >= at && OF[final.from] === i) return { pose: 'work', say: roles(final.from) }
+    const last = route.find(l => l.kind === 'done' && l.at >= at && OF[l.from] === i)
+    if (last) return { pose: 'work', say: roles(last.from) }
     if (state.phase === 'work' && state.playbook && i === lead) return { pose: 'idle', say: 'verteilt' }
     return { pose: 'idle', say: '' }
   }
@@ -61,15 +61,31 @@ function choreograph(state, work, roles, { home, DOCK, inward, near }) {
   const last = i => tr[i][tr[i].length - 1]
   const put = (i, t, o) => tr[i].push({ ...last(i), ...o, t, move: 0 })
   const fly = (i, t, to, pose, dur = 1.25) => { put(i, t, { pose, flip: to.x < last(i).x - 2 ? -1 : 1 }); tr[i].push({ ...last(i), ...to, t, move: dur }); return t + dur }
-  for (const l of route) {
+  // The current job starts at the last fetch; legs before it finish an older one.
+  const job = Math.max(0, route.findLastIndex(l => l.kind === 'fetch')), beats = [], ends = {}
+  // The job has reached station `to` at t: from now on that step is at work. A model
+  // that was done before the job even arrived still gets to show its work.
+  const arrive = (l, n, t) => {
+    const i = OF[l.to], next = route.slice(n + 1).find(m => OF[m.from] === i || OF[m.to] === i), stop = next ? (next.at - t0) / 1000 : Infinity
+    let end = Infinity
+    put(i, t, { flip: inward(i), ...rest(i, l.at + 1) })
+    if (last(i).pose !== 'work' && !gets(i, l.at + 1) && last(i).say !== 'verteilt') {
+      end = Math.min(t + 2.2, stop)
+      put(i, t, { pose: 'work', say: roles(l.to) })
+      if (end < stop) put(i, end, { flip: inward(i), ...rest(i, l.at + 1) })
+    } else if (!active.has(l.to)) end = stop
+    if (n >= job && !(l.kind === 'fetch' && state.playbook)) beats.push({ st: l.to, from: t, end })
+  }
+  for (const [n, l] of route.entries()) {
     const T = (l.at - t0) / 1000, after = l.at + 1, settle = (i, t) => put(i, t, { flip: inward(i), ...rest(i, after) })
     if (l.kind === 'fetch') {
       const b = OF[l.to]; marks.push({ t: T, end: T + 1.75 })
-      let t = fly(b, T + 0.5, DOCK, 'fly'); put(b, t, { pose: 'carry', say: 'nimmt an' }); settle(b, fly(b, t + 0.6, home(b), 'carry'))
+      let t = fly(b, T + 0.5, DOCK, 'fly'); put(b, t, { pose: 'carry', say: 'nimmt an' }); arrive(l, n, fly(b, t + 0.6, home(b), 'carry')); if (n >= job) ends.taken = T + 1.75
     } else if (l.kind === 'done') {
-      const a = OF[l.from], ok = state.phase !== 'stopped'
+      const a = OF[l.from], ok = n < job || state.phase !== 'stopped'
       put(a, T, { pose: 'carry', say: ok ? 'schließt ab' : 'bricht ab' })
       const t = fly(a, T + 0.7, DOCK, 'carry', 1.5)
+      if (n >= job) ends.given = t + 0.4
       marks.push({ t: t + 0.4, end: t + 2.2, ok }); put(a, t + 0.4, { pose: 'idle', say: ok ? 'fertig' : 'abgebrochen' })
       settle(a, fly(a, t + 1.2, home(a), 'fly', 1.5))
     } else {
@@ -77,25 +93,38 @@ function choreograph(state, work, roles, { home, DOCK, inward, near }) {
       put(a, T, { pose: 'carry', say: share ? `verteilt an ${CREW[b].name}` : `übergibt an ${CREW[b].name}` })
       const t = fly(a, T + 0.3, near(b, home(a)), 'carry'), at = last(a)
       put(a, t, { flip: home(b).x < at.x ? -1 : 1, say: null }); put(b, t, { flip: at.x < home(b).x ? -1 : 1, pose: 'idle', say: share ? `bekommt Teil von ${CREW[a].name}` : `übernimmt von ${CREW[a].name}` })
-      put(a, t + 0.5, { pose: 'idle' }); put(b, t + 0.5, { pose: 'carry' }); settle(b, t + 1.3)
+      put(a, t + 0.5, { pose: 'idle' }); put(b, t + 0.5, { pose: 'carry' }); arrive(l, n, t + 1.3)
       settle(a, fly(a, t + 1.0, home(a), 'fly'))
     }
   }
-  return { tr, marks, t0 }
+  return { tr, marks, t0, beats, ends }
 }
 
 // active: station -> words; steps: the board's rows with their status.
+// When each row of the board changes, in step with the figures: a step is at work
+// once the job has reached its station and done once it has left it.
+function rowTimes({ at, status }, n, count, { beats, ends }, stamps) {
+  if (n === 0) return ends.taken === undefined ? [{ t: 0, s: status }] : [{ t: 0, s: 'run' }, { t: ends.taken, s: status }]
+  if (n === count - 1) return ends.given === undefined ? [{ t: 0, s: status }] : [{ t: 0, s: 'wait' }, { t: ends.given, s: status }]
+  const mine = beats.filter(b => at.includes(b.st))
+  if (!mine.length) return [{ t: 0, s: status }]
+  const seq = [{ t: 0, s: at.some(st => stamps.includes(st) && !mine.some(b => b.st === st)) ? 'done' : 'wait' }]
+  for (const b of mine) { seq.push({ t: b.from, s: 'run' }); if (b.end < Infinity) seq.push({ t: b.end, s: 'done' }) }
+  if (status === 'run' && seq[seq.length - 1].s !== 'run') seq.push({ t: seq[seq.length - 1].t + 0.01, s: 'run' })
+  return seq
+}
+
 // The panel takes at most 131072 characters and shows nothing beyond. A very busy
-// hall is drawn again with one pose per figure.
+// hall is drawn again with fewer poses per figure.
 export function renderForge(scene) {
-  const full = draw(scene, false)
-  return full.length < 130000 ? full : draw(scene, true)
+  for (const lean of [0, 1]) { const out = draw(scene, lean); if (out.length < 130000) return out }
+  return draw(scene, 2)
 }
 function draw({ design, state, mode, now, note, active, counts, roles, steps, words }, lean) {
   const A = FORGE[design], META = A.meta, room = layout(META), { home } = room
   const n = mode !== 'hell', work = new Map()
   for (const [st, say] of active) if (!work.has(OF[st])) work.set(OF[st], (say || roles[st]) + ((counts.get(st) || 0) > 1 ? ` ×${counts.get(st)}` : ''))
-  const { tr, marks, t0 } = choreograph(state, work, words, room)
+  const plan = choreograph(state, work, words, active, room), { tr, marks, t0 } = plan
   // Timed from the first leg's start: a redraw picks every figure up where it is.
   const gone = t0 && now ? Math.max(0, (now - t0) / 1000) : 0
   const beg = t => `begin="${(t - gone).toFixed(2)}s"`
@@ -114,7 +143,7 @@ function draw({ design, state, mode, now, note, active, counts, roles, steps, wo
   const mix = (a, b, m) => a + (b - a) * m
   // Only the poses this state shows go into the drawing: it has to stay small.
   const needs = new Set()
-  const use = (i, p) => { const k = A.figs[i][p] && !lean ? p : 'idle'; needs.add(`${i}-${k}`); return `<use href="#f${i}-${k}"/>` }
+  const use = (i, p) => { const k = A.figs[i][p] && (lean === 0 || lean === 1 && p !== 'type2' && p !== 'fly') ? p : 'idle'; needs.add(`${i}-${k}`); return `<use href="#f${i}-${k}"/>` }
   // The job as a sheet of light, held or worked on, with a stamp per finished step.
   const stamps = [...new Set(state.stamps.map(crewOf))].map((c, k) => `<circle cx="${-34 + k * 17}" cy="26" r="7" fill="${CREW[c].col}" stroke="#fff" stroke-width="2"/>`).join('')
   const sheet = busy => {
@@ -129,11 +158,14 @@ function draw({ design, state, mode, now, note, active, counts, roles, steps, wo
   }
   const figure = i => {
     const q = tr[i], h = q[0]
-    const jets = A.figs[i].hold ? `<path d="M-32 0l9 46l9-46zM14 0l9 46l9-46z" fill="${n ? '#ffd9a0' : '#ffffff'}" opacity=".75"/>` : ''
+    const can = p => A.figs[i][p] && !lean
     let body = shown(q, k => k.pose === 'idle', () => use(i, 'idle'))
-    body += shown(q, k => k.pose === 'fly', () => `<g transform="rotate(9 0 -150)">${jets}${use(i, 'idle')}</g>`)
+    body += shown(q, k => k.pose === 'fly', () => (can('fly') ? use(i, 'fly') : `<g transform="rotate(9 0 -150)">${use(i, 'idle')}</g>`))
     body += shown(q, k => k.pose === 'carry', () => use(i, 'hold') + sheet(false))
-    body += shown(q, k => k.pose === 'work', () => `<g>${use(i, 'hold')}<animateTransform attributeName="transform" type="rotate" values="-1.6;0;1.6;0;-1.6" dur="1.5s" repeatCount="indefinite"/></g>${sheet(true)}`)
+    // Armour types with both arms in turn; the others nod over their work.
+    body += shown(q, k => k.pose === 'work', () => (can('type2')
+      ? `<g>${use(i, 'type1')}<animate attributeName="opacity" values="1;0" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g><g opacity="0">${use(i, 'type2')}<animate attributeName="opacity" values="0;1" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g>`
+      : `<g>${use(i, 'type1')}<animateTransform attributeName="transform" type="rotate" values="-2.5;0;2.5;0;-2.5" dur="1.5s" repeatCount="indefinite"/></g>`) + sheet(true))
     body = `<g>${body}<animateTransform attributeName="transform" type="translate" values="0 0;0 -1.5;0 -4;0 -5;0 -4;0 -1.5;0 0" dur="${r1(2.6 + i * 0.3)}s" repeatCount="indefinite"/></g>`
     let turn = '', go = '', grow = ''
     for (let k = 1; k < q.length; k++) {
@@ -149,14 +181,17 @@ function draw({ design, state, mode, now, note, active, counts, roles, steps, wo
   const rings = CREW.map((c, i) => { const h = home(i); return shown(tr[i], k => k.pose === 'work', `<ellipse cx="${h.x}" cy="${h.y}" rx="${r1(h.u * 0.98)}" ry="${r1(h.u * 0.44)}" fill="${n ? c.col : 'none'}" fill-opacity=".22" stroke="${c.col}" stroke-width="4" stroke-dasharray="14 9"><animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.4s" repeatCount="indefinite"/></ellipse>`) }).join('')
   const [px, py] = META.portal
   const job = marks.map(m => `<g opacity="${m.ok === undefined && !m.t ? 1 : 0}"><g transform="translate(${px} ${r1(py - 34)})"><rect x="-27" y="-19" width="54" height="38" rx="4" fill="${n ? '#ffb05c' : '#fff6e8'}" fill-opacity="${n ? 0.55 : 1}" stroke="${n ? '#ffe9c8' : '#b5491f'}" stroke-width="2.5"/><path d="${m.ok === undefined ? 'M-17 -8h30M-17 1h20M-17 10h26' : m.ok ? 'M-11 1l8 8l15-17' : 'M-9 -9l18 18M9 -9l-18 18'}" fill="none" stroke="${m.ok === undefined ? (n ? '#fff3dc' : '#b5491f') : m.ok ? (n ? '#ffffff' : '#2f8a57') : '#d8433b'}" stroke-width="${m.ok === undefined ? 3 : 5}" stroke-linecap="round" stroke-linejoin="round"/></g>${m.ok === undefined && !m.t ? '' : flip2(0, 1, m.t)}${flip2(1, 0, m.end)}</g>`).join('')
-  // The board on the wall: every step in a playbook, just the one model otherwise.
+  // The board on the wall: always every step, ticked as the figures get there.
   const [x0, y0, x1, y1] = META.board, bw = x1 - x0, bh = y1 - y0, ink = n ? '#f3e7dc' : '#2c2018', soft = n ? '#a8988c' : '#7d6b5a', acc = n ? '#ffa35c' : '#b5491f'
   const cols = steps.length > 4 ? 2 : 1, rh = (bh - 48) / 4, fs = Math.min(17, r1(rh * 0.72))
-  let board = `<rect x="${x0 - 7}" y="${y0 - 7}" width="${r1(bw + 14)}" height="${r1(bh + 14)}" rx="9" fill="${n ? '#0d0a09' : '#8a7560'}"/><rect x="${x0}" y="${y0}" width="${r1(bw)}" height="${r1(bh)}" rx="5" fill="${n ? '#1b1411' : '#fffaf2'}"/><text x="${r1(x0 + 16)}" y="${r1(y0 + 29)}" font-size="21" font-weight="700" fill="${ink}">Fortschritt</text><text x="${r1(x1 - 16)}" y="${r1(y0 + 29)}" text-anchor="end" font-size="17" fill="${soft}">${steps.filter(s => s.status === 'done').length}/${steps.length}</text>`
-  steps.forEach(({ name, status }, k) => {
-    const x = x0 + 16 + (k > 3 ? (bw - 16) / cols : 0), y = y0 + 44 + (k % 4) * rh + rh / 2 + 6
-    const mark = `<text x="${r1(x + 7)}" y="${r1(y)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${status === 'wait' ? soft : status === 'stop' ? '#e05555' : acc}">${{ done: '✓', run: '●', stop: '✕', wait: '○' }[status]}${status === 'run' ? '<animate attributeName="opacity" values="1;.3;1" dur="1s" repeatCount="indefinite"/>' : ''}</text>`
-    board += `${mark}<text x="${r1(x + 22)}" y="${r1(y)}" font-size="${fs}" font-weight="${status === 'run' ? 700 : 500}" fill="${status === 'wait' ? soft : ink}">${esc(name)}</text>`
+  let board = `<rect x="${x0 - 7}" y="${y0 - 7}" width="${r1(bw + 14)}" height="${r1(bh + 14)}" rx="9" fill="${n ? '#0d0a09' : '#8a7560'}"/><rect x="${x0}" y="${y0}" width="${r1(bw)}" height="${r1(bh)}" rx="5" fill="${n ? '#1b1411' : '#fffaf2'}"/><text x="${r1(x0 + 16)}" y="${r1(y0 + 29)}" font-size="21" font-weight="700" fill="${ink}">Fortschritt</text>`
+  const times = steps.map((step, k) => rowTimes(step, k, steps.length, plan, state.stamps))
+  const doneAt = t => times.filter(q => q.filter(k => k.t <= t).pop().s === 'done').length
+  const count = [...new Set(times.flat().map(k => k.t))].sort((a, b) => a - b).map(t => ({ t, s: doneAt(t) }))
+  for (const v of new Set(count.map(k => k.s))) board += shown(count, k => k.s === v, `<text x="${r1(x1 - 16)}" y="${r1(y0 + 29)}" text-anchor="end" font-size="17" fill="${soft}">${v}/${steps.length}</text>`)
+  steps.forEach(({ name }, k) => {
+    const x = x0 + 16 + (k > 3 ? (bw - 16) / cols : 0), y = r1(y0 + 44 + (k % 4) * rh + rh / 2 + 6)
+    for (const v of new Set(times[k].map(q => q.s))) board += shown(times[k], q => q.s === v, `<text x="${r1(x + 7)}" y="${y}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${v === 'wait' ? soft : v === 'stop' ? '#e05555' : acc}">${{ done: '✓', run: '●', stop: '✕', wait: '○' }[v]}${v === 'run' ? '<animate attributeName="opacity" values="1;.3;1" dur="1s" repeatCount="indefinite"/>' : ''}</text><text x="${r1(x + 22)}" y="${y}" font-size="${fs}" font-weight="${v === 'run' ? 700 : 500}" fill="${v === 'wait' ? soft : ink}">${esc(name)}</text>`)
   })
   const log = state.log.slice(-3).map((e, i, all) => { const txt = cut(e.replace('Paket rollt aus', 'Auftrag wird abgeliefert'), 44), y = H - 16 - (all.length - 1 - i) * 27; return `<g opacity="${(0.6 + 0.2 * i).toFixed(1)}"><rect x="10" y="${y - 17}" width="${r1(txt.length * 7.9 + 20)}" height="24" rx="8" fill="${n ? '#17110e' : '#fffaf4'}" fill-opacity=".88"/><text x="20" y="${y}" font-size="14" fill="${ink}">${esc(txt)}</text></g>` }).join('')
   const figures = CREW.map((_, i) => figure(i)).sort((a, b) => a.y - b.y).map(o => o.svg).join('')

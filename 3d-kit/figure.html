@@ -5,19 +5,19 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { STYLES } from './styles.js'
 // Every sprite has the same frame, so poses swap in place: 2.4 x 3.0 units, feet 0.3 above the lower edge.
-const W = 224, H = 280, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+const W = 240, H = 300, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
 r.setPixelRatio(1); r.setSize(W * 3, H * 3); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true
 const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.42
 const key = new THREE.DirectionalLight(0xfff0e0, 2.6); key.position.set(2.5, 5, 4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1 }); key.shadow.radius = 5
 const rim = new THREE.DirectionalLight(0xff9a55, 3.2); rim.position.set(-3, 2.5, -3); const rim2 = new THREE.DirectionalLight(0xffc48a, 1.6); rim2.position.set(3.5, 1, -2.5); s.add(key, rim, rim2)
 const cam = new THREE.OrthographicCamera(-1.2, 1.2, 1.5, -1.5, 0.1, 30), el = 0.33; cam.position.set(0, 1.2 + Math.sin(el) * 8, Math.cos(el) * 8); cam.lookAt(0, 1.2, 0)
 window.sizes = {}; const top = {}
-for (const [style, poses] of [['ruestung', ['idle', 'hold']], ['kerne', ['idle']], ['literatur', ['idle']]]) for (let i = 0; i < 4; i++) for (const p of poses) {
-  const f = STYLES.find(q => q[0] === style)[2](i, style === 'ruestung' ? p : true), g = new THREE.Group(); g.add(f); g.rotation.y = style === 'literatur' ? 0.18 : 0.08; s.add(g); r.render(s, cam); s.remove(g)
+for (const [style, poses] of [['ruestung', ['idle', 'hold', 'type1', 'type2', 'fly']], ['kerne', ['idle']], ['literatur', ['idle']]]) for (let i = 0; i < 4; i++) for (const p of poses) {
+  const f = STYLES.find(q => q[0] === style)[2](i, style === 'ruestung' ? p : true), g = new THREE.Group(); g.add(f); g.rotation.y = style === 'literatur' ? 0.18 : p === 'fly' ? 0.3 : 0.08; s.add(g); r.render(s, cam); s.remove(g)
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H); document.body.append(c)
   if (p === 'idle') { const d = x.getImageData(0, 0, W, H).data; let y = 0; while (y < H && !Array.from({ length: W }, (_, q) => d[(y * W + q) * 4 + 3]).some(v => v > 60)) y++; (top[style] ||= [])[i] = +(y / H).toFixed(3) }
-  let q = 0.6, b; do { b = await new Promise(k => c.toBlob(k, 'image/webp', q)); q -= 0.05 } while (b.size > (style === 'ruestung' ? 6300 : 7400) && q > 0.2)
-  sizes[style + i + p] = b.size; await fetch(`/save/${style}-${i}-${p}.webp`, { method: 'POST', body: b })
+  const b = await new Promise(k => c.toBlob(k, 'image/png'))
+  sizes[style + i + p] = b.size; await fetch(`/save/${style}-${i}-${p}.png`, { method: 'POST', body: b })
 }
 await fetch('/save/top.json', { method: 'POST', body: JSON.stringify(top) }); document.title = 'fertig'
 </script>

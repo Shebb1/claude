@@ -54,13 +54,15 @@ const EMPTY: FloorState = {
   playbook: false,
   lead: -1,
   route: [],
+  main: false,
+  seen: 0,
   stamps: [],
   workers: [],
   counts: { done: 0, tools: 0 },
   log: [],
 }
 
-const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-6' })
+const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-7' })
 const design = atom({ plugin: 'midnight-neon', key: 'design' } as const, DEFAULT_DESIGN, { shape: 'design-1' })
 // The drawing's size in percent of what the pane's cells suggest. The engine
 // gives a pane's size in text cells, not pixels: CELL_W and CELL_H are the
@@ -138,6 +140,69 @@ const safely = async ($: EngineInterface, fn: (s: FloorState) => FloorState): Pr
   }
 }
 
+// Asks the engine; undefined where it cannot say (an older one lacks some calls).
+const ask = async <T,>(call: () => Promise<T>): Promise<T | undefined> => {
+  try {
+    return await call()
+  } catch {
+    return undefined
+  }
+}
+// The agents still at work, as the engine knows them.
+const liveAgents = async ($: EngineInterface) => {
+  const all = await ask(() => $.agent.list())
+
+  return all?.filter(a => a.status === 'running' || a.status === 'waiting' || a.status === 'pending')
+}
+// All work is done: the last holder brings the job back.
+const finish = (s: FloorState, ok: boolean, line: string): FloorState => ({
+  ...moveTo(s, 6),
+  route: holder(s) < 0 ? s.route : addLeg(s.route, { kind: 'done', from: holder(s), to: -1 }, Date.now()),
+  phase: ok ? 'done' : 'stopped',
+  orchTool: '',
+  log: logged(s, line),
+})
+// Someone comes back to the chat: the hall may have missed something, or show a
+// drawing whose moves would play again. Take the engine's word and draw afresh.
+const catchUp = async ($: EngineInterface): Promise<void> => {
+  const live = await liveAgents($)
+  const status = (await ask(() => $.session.info()))?.state?.status
+  const chosen = family((await ask(() => $.session.model())) ?? '')
+
+  await safely($, s => {
+    const now = Date.now()
+    let next: FloorState = { ...s, seen: now, moving: s.moving && now - s.movedAt < 15000 }
+
+    if (live !== undefined) {
+      const known = new Set(next.workers.map(w => w.id))
+      const gone = next.workers.filter(w => w.status === 'run' && !live.some(a => a.id === w.id))
+      const missed = live.filter(a => !known.has(a.id)).map(a => {
+        const model = family(a.model ?? '')
+
+        return { id: a.id, model, label: a.description.slice(0, 40), station: stationFor(model, s), status: 'run' as const, tool: '' }
+      })
+
+      next = {
+        ...next,
+        playbook: next.playbook || missed.length > 0,
+        stamps: [...new Set([...next.stamps, ...gone.map(w => w.station)])],
+        workers: [...next.workers.map(w => (gone.includes(w) ? { ...w, status: 'done' as const } : w)), ...missed].slice(-12),
+      }
+    }
+    const busy = status === undefined ? (live?.length ?? 0) > 0 : status !== 'idle'
+    const idle = status === undefined ? live?.length === 0 && !s.main : status === 'idle'
+
+    if (busy && next.phase !== 'work') {
+      // Work is going on that the hall does not know of: show who is at it.
+      const at = next.workers.find(w => w.status === 'run')?.station ?? HOME[chosen]
+
+      return { ...next, phase: 'work', main: !next.playbook, lead: next.lead >= 0 ? next.lead : HOME[chosen], pkg: at, from: -1, moving: false, route: [] }
+    }
+
+    return idle && next.phase === 'work' ? { ...finish(next, true, 'Auftrag ist fertig'), main: false } : next
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // Register the command first: a failing theme must never take /halle down with it.
@@ -176,12 +241,20 @@ export const register: Register = on => {
       $.ui.log(`midnight-neon theme: ${String(error)}`)
     }
     void $.ui.open({ id: PANE, title: TITLE })
+    void catchUp($)
+
+    return next(e)
+  })
+
+  on('session.attach', async ($, e, next) => {
+    await catchUp($)
 
     return next(e)
   })
 
   on('command.run', { command: 'halle' }, async $ => {
     await $.ui.open({ id: PANE, title: TITLE })
+    await catchUp($)
 
     return { text: 'Halle 3 ist geöffnet.' }
   })
@@ -191,6 +264,7 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       const chosen = family(await $.session.model().catch(() => ''))
+      const live = await liveAgents($)
 
       await safely($, s => ({
         ...EMPTY,
@@ -198,7 +272,11 @@ export const register: Register = on => {
         task: e.text.replace(/\s+/g, ' ').slice(0, 80),
         pkg: HOME[chosen],
         lead: HOME[chosen],
-        route: addLeg([], { kind: 'fetch', from: -1, to: HOME[chosen] }, Date.now()),
+        main: true,
+        seen: s.seen,
+        // Agents of an earlier job may still be at it, and a job on its way back gets there.
+        workers: s.workers.filter(w => w.status === 'run' && live?.some(a => a.id === w.id)),
+        route: addLeg(isFull(s.route, Date.now()) ? [] : s.route, { kind: 'fetch', from: -1, to: HOME[chosen] }, Date.now()),
         from: -1,
         moving: true,
         movedAt: Date.now(),
@@ -248,14 +326,14 @@ export const register: Register = on => {
     if (id === undefined) {
       const ok = e.reason === 'answer'
 
-      await safely($, s => ({
-        ...moveTo(s, 6),
-        route: holder(s) < 0 ? s.route : addLeg(s.route, { kind: 'done', from: holder(s), to: -1 }, Date.now()),
-        phase: ok ? ('done' as const) : ('stopped' as const),
-        orchTool: '',
-        workers: s.workers.filter(w => w.status !== 'run'),
-        log: logged(s, ok ? 'Antwort im Chat, Paket rollt aus' : 'Auftrag abgebrochen'),
-      }))
+      await safely($, s => {
+        // Agents in the background go on after the answer: the hall stays at work.
+        if (ok && s.workers.some(w => w.status === 'run')) {
+          return { ...s, main: false, playbook: true, log: logged(s, 'Antwort im Chat, Agenten arbeiten weiter') }
+        }
+
+        return { ...finish(s, ok, ok ? 'Antwort im Chat, Paket rollt aus' : 'Auftrag abgebrochen'), main: false, workers: s.workers.filter(w => w.status !== 'run') }
+      })
 
       return next(e)
     }
@@ -277,6 +355,8 @@ export const register: Register = on => {
       }
       // The package goes on to whoever is still working on the job.
       const still = after.workers.filter(w => w.status === 'run').pop()
+
+      if (still === undefined && !s.main) return finish(after, true, 'Letzter Agent ist fertig')
 
       return still !== undefined && after.pkg === who.station ? moveTo(after, still.station) : after
     })

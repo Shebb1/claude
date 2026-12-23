@@ -16,8 +16,8 @@ for (const h of HALLS.filter(h => ['schmiede', 'leitstand', 'bibliothek'].includ
   const spot = v => { const [x, y] = at(v), t = at(v.clone().add(new THREE.Vector3(0, 1, 0))); return [x, y, +(y - t[1]).toFixed(1)] }
   meta[h.k] = { name: h.name, st: b.stations.map(spot), portal: spot(b.portal), dock: spot(b.dock), shaft: !!b.shaft, board: [...at(b.board[0]), ...at(b.board[1])] }
   const o = document.createElement('canvas'); o.width = W; o.height = H; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H); document.body.append(o)
-  let q = 0.72, f; do { f = await new Promise(k => o.toBlob(k, 'image/webp', q)); q -= 0.04 } while (f.size > (h.k === 'schmiede' ? 23500 : 33000) && q > 0.2)
-  sizes[h.k + mode] = [f.size, +(q + 0.04).toFixed(2)]; await fetch('/save/' + h.k + '-' + mode + '.webp', { method: 'POST', body: f })
+  const f = await new Promise(k => o.toBlob(k, 'image/png'))
+  sizes[h.k + mode] = f.size; await fetch('/save/' + h.k + '-' + mode + '.png', { method: 'POST', body: f })
 }
 await fetch('/save/meta.json', { method: 'POST', body: JSON.stringify(meta) }); document.title = 'fertig'
 </script>

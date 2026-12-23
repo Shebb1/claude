@@ -30,6 +30,10 @@ export type FloorState = {
   lead: number
   // The legs still to play or playing, in order. Only the forge draws them.
   route: FloorLeg[]
+  // The main turn is running; agents may go on in the background after it.
+  main: boolean
+  // When someone last came back to look, in ms: a change draws the hall afresh.
+  seen: number
   stamps: number[]
   workers: FloorWorker[]
   counts: { done: number; tools: number }

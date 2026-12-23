@@ -50,3 +50,26 @@ test('a message puts the package at the planners, the picker switches designs', 
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☾ Dunkel')
   await ui.unmount()
 })
+
+test('coming back to the chat shows the agents still at work', async ($, on) => {
+  let isRunning = true
+  on('command.register', () => ({ value: { command: 'halle' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.log', () => ({ value: undefined }))
+  on('session.model', () => ({ value: 'claude-opus-5-6' }))
+  on('session.attach', (_, e) => ({ clientId: e.clientId }))
+  on('agent.list', () => ({ value: isRunning ? [{ id: 'a1', description: 'Dateien lesen', model: 'claude-haiku-5-5', status: 'running' }] as never : [] }))
+  const seen = async (): Promise<string | undefined> => {
+    await $.session.attach({ surface: 'terminal', clientId: 'phone' })
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const text = (await ui.find({ type: 'Text', text: /Halle 3:/ }))?.text
+    await ui.unmount()
+
+    return text
+  }
+
+  // The hall knows nothing yet, as after a restart: it takes the engine's word.
+  expect(await seen()).toBe('Halle 3: Auftrag bei Haiku (einfache Aufgaben). Es arbeiten: Haiku.')
+  isRunning = false
+  expect(await seen()).toBe('Halle 3: Auftrag zurück im Chat. Fertig.')
+})

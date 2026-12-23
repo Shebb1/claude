@@ -27,7 +27,7 @@ Alles, was man für eine neue Version wissen muss.
 4. Zeichenreihenfolge: Band und Figuren hinter dem Band, dann das fahrende Paket, dann die übrigen Figuren. So fährt das Paket hinter den Figuren am Band entlang statt über ihre Köpfe.
 
 Gespeicherte Werte (Atom und `$.store`, über Sitzungen): `design`, `mode` (`hell`/`dunkel`), `zoom`.
-Ändert sich die Form eines Atoms, muss sein `shape` hochgezählt werden (aktuell `floor-6`, `design-1`, `zoom-1`, `mode-1`).
+Ändert sich die Form eines Atoms, muss sein `shape` hochgezählt werden (aktuell `floor-7`, `design-1`, `zoom-1`, `mode-1`).
 
 ## Stationen
 
@@ -66,10 +66,13 @@ Der Standard steht in `DEFAULT_DESIGN`. Gibt es nur ein Design, blendet das Pane
   - `pass`: wer fertig ist, übergibt an das nächste Modell
   - `share`: arbeiten andere noch, verteilt das gewählte Modell den nächsten Teil
   - `done`: das letzte Modell liefert ab
+- Die Tafel läuft im Takt der Figuren (`rowTimes`): Ein Schritt beginnt, wenn der Auftrag ankommt, und ist erledigt, wenn er weitergeht.
+- Laufen nach der Antwort noch Agenten im Hintergrund, bleibt die Halle in Arbeit (`main` ist dann falsch). Der letzte Agent liefert ab.
+- `catchUp` gleicht beim Wiederbetreten des Chats, bei `/halle` und beim Laden mit den wirklich laufenden Agenten ab (`$.agent.list`).
 - Jeder erledigte Schritt hinterlässt einen farbigen Stempel auf dem Auftrag.
 - Bewegungen sind einfache Animationen, die nacheinander starten, ohne `keyTimes`: Die App hielt solche schon am ersten Punkt fest und sprang am Ende.
-- Ins Bild kommen nur die Posen, die der Zustand zeigt. Wird es trotzdem zu groß, zeichnet `renderForge` mit einer Pose je Figur. Mehr als drei wartende Übergaben werden nicht eingereiht.
-- Bilder neu rechnen: Ordner `3d-kit/out/` anlegen, dort `THREE_DIR=<Ordner von three> node server.mjs` starten, `figure.html` und `halls.html` auf Port 8741 öffnen, dann `node make-assets.mjs ../midnight-neon/hooks/forge-assets.js`.
+- Ins Bild kommen nur die Posen, die der Zustand zeigt. Wird es trotzdem zu groß, zeichnet `renderForge` mit weniger Posen je Figur. Mehr als fünf wartende Übergaben werden nicht eingereiht.
+- Bilder neu rechnen: Ordner `3d-kit/out/` anlegen, dort `THREE_DIR=<Ordner von three> node server.mjs` starten, `figure.html` und `halls.html` auf Port 8741 öffnen, dann `python to-avif.py` und `node make-assets.mjs ../midnight-neon/hooks/forge-assets.js`.
 
 ## Was man wissen muss
 

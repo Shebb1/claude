@@ -85,10 +85,10 @@ export function makeFigure() {
     if (name === 'idle') { set(L, 0.05, 0.2, -0.35); set(R, 0.05, -0.2, -0.35) }
     if (name === 'carry') { set(L, -0.62, 0.02, -1.0); set(R, -0.62, -0.02, -1.0); L.upper.rotation.y = -0.25; R.upper.rotation.y = 0.25; small.visible = true; small.position.set(0, 1.36, 0.62); small.rotation.set(-0.35, 0, 0) }
     if (name === 'hold') { set(L, -0.7, -0.02, -1.0); set(R, -0.7, 0.02, -1.0); L.upper.rotation.y = -0.25; R.upper.rotation.y = 0.25 }
-    if (name === 'work1' || name === 'work2') {
-      const up = name === 'work1'
+    if (/^(work|type)[12]$/.test(name)) { // type: the same arms, the sheet is drawn over it later
+      const up = name.endsWith('1')
       set(L, up ? -1.0 : -0.6, -0.12, up ? -0.95 : -1.1); set(R, up ? -0.6 : -1.0, 0.12, up ? -1.1 : -0.95)
-      torso.rotation.y = up ? 0.12 : -0.12; hd.rotation.z = up ? 0.08 : -0.08; big.visible = true; big.position.set(0, 1.44, 0.74); big.rotation.x = -0.2
+      torso.rotation.y = up ? 0.12 : -0.12; hd.rotation.z = up ? 0.08 : -0.08; big.visible = name.startsWith('work'); big.position.set(0, 1.44, 0.74); big.rotation.x = -0.2
     }
     if (name === 'fly') { body.rotation.x = 0.2; set(L, 0.45, 0.32, -0.3); set(R, 0.45, -0.32, -0.3); l.thigh.rotation.x = 0.12; r.thigh.rotation.x = -0.22; r.shin.rotation.x = 0.45; l.shin.rotation.x = 0.15; l.foot.rotation.x = r.foot.rotation.x = 0.5; jets.visible = true }
   }
