@@ -4,6 +4,8 @@
 // the belt leaves the chat at the front, runs right, turns left (back),
 // runs up the right side, turns left again and returns to the chat.
 
+import { renderForge } from './forge.js'
+
 const S = 68, OX = 80, OY = 906, KX = 0.18, KD = 0.58, VW = 900, VH = 1000
 // A portrait scene for a tall side pane: the hall runs deep, a wall with the
 // progress board closes it at the back, a header carries the texts.
@@ -313,7 +315,7 @@ function labelSvg(st, said, col, counts) {
 // The header across the top: the hall's name, what was asked, and how far it
 // is. Its top left corner stays free for the pane's design picker.
 export const statusText = state => ({ idle: 'wartet auf Auftrag', work: 'arbeitet …', done: 'Fertig: Ergebnis geprüft', stopped: 'Abgebrochen' })[state.phase]
-export const taskText = state => state.task ? 'Auftrag: ' + cut(state.task, 84) : 'Noch kein Auftrag. Schreib eine Nachricht, dann rollt das Paket los.'
+export const taskText = (state, design) => state.task ? 'Auftrag: ' + cut(state.task, 84) : design === 'schmiede' ? 'Noch kein Auftrag. Schreib eine Nachricht, dann holt sich eine Figur den Auftrag.' : 'Noch kein Auftrag. Schreib eine Nachricht, dann rollt das Paket los.'
 function headerSvg(st, state) {
   const c = st.chat, font = `font-family="${st.font}"`
   const status = statusText(state)
@@ -339,6 +341,13 @@ const STEPS = [
   { name: 'Fable: Abnahme', at: [5] },
   { name: 'Ergebnis im Chat', at: [] },
 ]
+function stepStatus(state, active, step, n) {
+  if (state.phase === 'idle') return 'wait'
+  if (n === 0) return 'done'
+  if (n === STEPS.length - 1) return state.phase === 'done' ? 'done' : state.phase === 'stopped' ? 'stop' : 'wait'
+  if (step.at.some(i => active.has(i))) return 'run'
+  return step.at.some(i => state.stamps.includes(i)) ? 'done' : 'wait'
+}
 function boardSvg(st, state, active) {
   const c = st.chat, X0 = 1.5, X1 = 8.9, D = FD1 - 0.06, Z0 = 1.95, Z1 = 4.35
   const tl = P(X0, D, Z1), br = P(X1, D, Z0), W = br[0] - tl[0], H = br[1] - tl[1]
@@ -347,16 +356,7 @@ function boardSvg(st, state, active) {
   s += `<rect x="${r1(tl[0])}" y="${r1(tl[1])}" width="${r1(W)}" height="${r1(H)}" fill="${c.screen}"/>`
   const font = `font-family="${st.font}"`
   s += `<text x="${r1(tl[0] + 18)}" y="${r1(tl[1] + 32)}" font-size="21" font-weight="700" fill="${c.text}" ${font}>Fortschritt</text>`
-  const done = state.phase === 'done', stopped = state.phase === 'stopped'
-  const passed = i => state.stamps.includes(i)
-  const status = (step, n) => {
-    if (state.phase === 'idle') return 'wait'
-    if (n === 0) return 'done'
-    if (n === STEPS.length - 1) return done ? 'done' : stopped ? 'stop' : 'wait'
-    if (step.at.some(i => active.has(i))) return 'run'
-    if (step.at.some(passed)) return 'done'
-    return 'wait'
-  }
+  const status = (step, n) => stepStatus(state, active, step, n)
   const finished = STEPS.filter((step, n) => status(step, n) === 'done').length
   s += `<text x="${r1(tl[0] + W - 18)}" y="${r1(tl[1] + 32)}" text-anchor="end" font-size="17" fill="${c.muted || c.text}" ${font}>${finished}/${STEPS.length}</text>`
   const colW = (W - 36) / 2, rowH = (H - 58) / 4
@@ -490,6 +490,8 @@ export const DESIGNS = [
     },
   }),
 },
+// Drawn by forge.js from renders, not from a palette.
+{ k: 'schmiede', name: 'Schmiede' },
 ]
 // A design in one mode: its palette turned into what the drawing code reads.
 function resolve(d, mode) {
@@ -545,8 +547,19 @@ function activity(state) {
   return { active, counts }
 }
 
+// The forge draws itself (forge.js); a direct job shows only its one model.
+function forge(state, note, mode, now) {
+  const { active, counts } = activity(state)
+  const all = STEPS.map((step, n) => ({ name: step.name, status: stepStatus(state, active, step, n) }))
+  const who = state.pkg > 5 ? state.from : state.pkg
+  const solo = !state.playbook && who >= 0 && state.phase !== 'idle'
+  const steps = solo ? [all[0], { name: ST[who].name, status: state.phase === 'work' ? 'run' : state.phase === 'stopped' ? 'stop' : 'done' }, all[all.length - 1]] : all
+  return renderForge({ state, mode, now, note, active, counts, roles: ST.map(F => F.role), steps })
+}
+
 // header = false: the panel draws the header itself, with its controls in it.
 export function renderScene(state, design, note = '', mode = '', now = 0, header = true) {
+  if (design === 'schmiede') return forge(state, note, mode, now)
   const st = resolve(DESIGNS.find(d => d.k === design) || DESIGNS[0], mode)
   SNAP = st.snap || 0
   try {
@@ -606,8 +619,8 @@ export function renderScene(state, design, note = '', mode = '', now = 0, header
   }
 }
 
-export function describeScene(state) {
-  if (state.phase === 'idle') return 'Halle 3: Das Band steht, kein Auftrag.'
+export function describeScene(state, design) {
+  if (state.phase === 'idle') return design === 'schmiede' ? 'Halle 3: Alle warten, kein Auftrag.' : 'Halle 3: Das Band steht, kein Auftrag.'
   const { active } = activity(state)
   const where = state.pkg < 0 ? 'am Chat' : state.pkg > 5 ? 'zurück im Chat' : `bei ${ST[state.pkg].name} (${soloText(state) || ST[state.pkg].role})`
   const busy = [...active.keys()].map(i => ST[i].name).join(', ')

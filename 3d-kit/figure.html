@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf-8><title>Figur</title><style>body{margin:0;background:#1a1512;color:#ccc;font:13px system-ui}canvas{display:inline-block;background:#2a211c;margin:3px}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { makeFigure, POSES } from './figure.js'
+// Every sprite has the same frame, so poses swap in place: 2.0 x 3.0 units, feet 0.3 above the lower edge.
+const W = 200, H = 300, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+r.setPixelRatio(1); r.setSize(W * 3, H * 3); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true
+const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.42
+const key = new THREE.DirectionalLight(0xfff0e0, 2.6); key.position.set(2.5, 5, 4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1 }); key.shadow.radius = 5
+const rim = new THREE.DirectionalLight(0xff9a55, 3.2); rim.position.set(-3, 2.5, -3); const rim2 = new THREE.DirectionalLight(0xffc48a, 1.6); rim2.position.set(3.5, 1, -2.5); s.add(key, rim, rim2)
+const f = makeFigure(); s.add(f)
+const cam = new THREE.OrthographicCamera(-1, 1, 1.5, -1.5, 0.1, 30), el = 0.33; cam.position.set(0, 1.2 + Math.sin(el) * 8, Math.cos(el) * 8); cam.lookAt(0, 1.2, 0)
+window.sizes = {}
+for (const p of POSES) {
+  f.pose(p); f.rotation.y = p === 'idle' ? 0.32 : p === 'fly' ? 0.6 : 0.42; r.render(s, cam)
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(r.domElement, 0, 0, W, H); document.body.append(c)
+  const b = await new Promise(k => c.toBlob(k, 'image/webp', 0.5)); sizes[p] = b.size; await fetch('/save/fig-' + p + '.webp', { method: 'POST', body: b })
+}
+document.title = 'fertig'
+</script>

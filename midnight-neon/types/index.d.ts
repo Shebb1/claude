@@ -23,6 +23,8 @@ export type FloorState = {
   movedAt: number
   // True once a subagent joined: the job then follows the board's order.
   playbook: boolean
+  // The station of the model chosen in the chat: it holds a job before a playbook starts.
+  lead: number
   stamps: number[]
   workers: FloorWorker[]
   counts: { done: number; tools: number }

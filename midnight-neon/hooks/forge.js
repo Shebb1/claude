@@ -1,0 +1,119 @@
+// The forge ("Schmiede"): the third design. No belt: the rendered model
+// figures fetch a job at the anvil, work on it, hand it to each other in
+// person and bring it back. Room and figures are renders (forge-assets.js);
+// every move is SMIL. Pure: no DOM, no clock.
+//
+// Moves are plain animations that begin one after the other. No keyTimes: the
+// app has held such an animation at its first value and jumped at the end.
+import { FORGE } from './forge-assets.js'
+
+const W = 900, H = 1000, FEET = 0.878, FH = 375, FW = 250
+const r1 = n => Math.round(n * 10) / 10
+const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+// One figure per model; the belt designs' six stations map onto these four.
+const CREW = [{ name: 'Fable', col: '#f2b93b' }, { name: 'Opus', col: '#e2566a' }, { name: 'Sonnet', col: '#4f8df0' }, { name: 'Haiku', col: '#3fbf86' }]
+const OF = [0, 1, 3, 2, 1, 0]
+const META = FORGE.meta
+const home = i => { const [x, y, u] = META.st[i]; return { x, y, u } }
+const DOCK = { x: META.dock[0], y: META.dock[1], u: META.dock[2] }
+const inward = i => (home(i).x > DOCK.x ? -1 : 1)
+const near = (i, from) => { const h = home(i), side = from.x < h.x ? -1 : 1; return { x: h.x + side * h.u * 1.85, y: h.y + h.u * 0.12, u: h.u } }
+
+// Who does what in this state, as one track of moments per figure.
+function choreograph(state, work) {
+  const rest = i => (work.has(i) ? { pose: 'work', say: work.get(i) } : { pose: 'idle', say: '' })
+  const tr = CREW.map((_, i) => [{ t: 0, ...home(i), flip: inward(i), ...rest(i) }]), marks = []
+  const last = i => tr[i][tr[i].length - 1]
+  const start = (i, o) => Object.assign(tr[i][0], o)
+  const put = (i, t, o) => tr[i].push({ ...last(i), ...o, t, move: 0 })
+  const fly = (i, t, to, pose, dur = 1.25) => { put(i, t, { pose, flip: to.x < last(i).x - 2 ? -1 : 1 }); tr[i].push({ ...last(i), ...to, t, move: dur }); return t + dur }
+  const settle = (i, t) => put(i, t, { flip: inward(i), ...rest(i) })
+  const { pkg, moving, lead } = state
+  if (!moving || pkg < 0) return { tr, marks }
+  // A playbook starts with the model chosen in the chat: it has the job already.
+  const from = state.from >= 0 ? state.from : state.playbook && lead >= 0 ? lead : -1
+  const a = from >= 0 ? OF[from] : -1
+  if (pkg > 5) { // bring it back to the anvil
+    if (a < 0) return { tr, marks }
+    const ok = state.phase !== 'stopped'
+    start(a, { pose: 'carry', say: ok ? 'schließt ab' : 'bricht ab' })
+    let t = fly(a, 0.7, DOCK, 'carry', 1.5)
+    marks.push({ t: t + 0.4, end: t + 2.2, ok }); put(a, t + 0.4, { pose: 'idle', say: ok ? 'fertig' : 'abgebrochen' })
+    settle(a, fly(a, t + 1.2, home(a), 'fly', 1.5))
+    return { tr, marks }
+  }
+  const b = OF[pkg]
+  if (a === b) return { tr, marks }
+  if (a < 0) { // fetch it at the anvil
+    marks.push({ t: 0, end: 1.75 }); start(b, { pose: 'idle', say: '' })
+    let t = fly(b, 0.5, DOCK, 'fly'); put(b, t, { pose: 'carry', say: 'nimmt an' }); settle(b, fly(b, t + 0.6, home(b), 'carry'))
+    return { tr, marks }
+  }
+  // hand it over in person
+  start(a, { pose: 'carry', say: `übergibt an ${CREW[b].name}` }); start(b, { pose: 'idle', say: '' })
+  const t = fly(a, 0.3, near(b, home(a)), 'carry'), at = last(a)
+  put(a, t, { flip: home(b).x < at.x ? -1 : 1, say: null }); put(b, t, { flip: at.x < home(b).x ? -1 : 1, say: `übernimmt von ${CREW[a].name}` })
+  put(a, t + 0.5, { pose: 'idle' }); put(b, t + 0.5, { pose: 'carry' }); settle(b, t + 1.3)
+  settle(a, fly(a, t + 1.0, home(a), 'fly'))
+  return { tr, marks }
+}
+
+// active: station -> words; steps: the board's rows with their status.
+export function renderForge({ state, mode, now, note, active, counts, roles, steps }) {
+  const n = mode !== 'hell', work = new Map()
+  for (const [st, say] of active) if (!work.has(OF[st])) work.set(OF[st], (say || roles[st]) + ((counts.get(st) || 0) > 1 ? ` ×${counts.get(st)}` : ''))
+  const { tr, marks } = choreograph(state, work)
+  // Timed from the trip's start: a redraw picks every figure up where it is.
+  const gone = state.moving && state.movedAt && now ? Math.max(0, (now - state.movedAt) / 1000) : 0
+  const beg = t => `begin="${(t - gone).toFixed(2)}s"`
+  const flip2 = (from, to, t) => (from === to ? '' : `<set attributeName="opacity" to="${to}" ${beg(t)} fill="freeze"/>`)
+  // Shows its content whenever test holds along the track.
+  const shown = (q, test, svg) => {
+    let on = test(q[0]) ? 1 : 0, s = '', any = on
+    const first = on
+    for (let i = 1; i < q.length; i++) { const v = test(q[i]) ? 1 : 0; if (i + 1 < q.length && q[i + 1].t === q[i].t) continue; s += flip2(on, v, q[i].t); on = v; any = any || v }
+    return any ? `<g opacity="${first}">${svg}${s}</g>` : ''
+  }
+  // Eased by its values alone, evenly spaced.
+  const glide = (type, a, b, t, dur, f) => `<animateTransform attributeName="transform" type="${type}" ${beg(t)} dur="${dur}s" fill="freeze" values="${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => { const e = k / 8, m = e * e * (3 - 2 * e); return f(a, b, m) }).join(';')}"/>`
+  const mix = (a, b, m) => a + (b - a) * m
+  const use = p => `<use href="#f-${p}"/>`
+  const plate = (i, say) => {
+    const c = CREW[i], h = home(i), txt = say ? `${c.name} · ${cut(say, 26)}` : c.name, on = !!say
+    const w = txt.length * 12.4 + 56, half = w * h.u / 200 + 8, dx = r1((Math.max(0, half - h.x) - Math.max(0, h.x + half - W)) * 100 / h.u), y = r1(-FH * FEET)
+    return `<g transform="translate(${dx} ${y})"><rect x="${r1(-w / 2)}" y="-14" width="${r1(w)}" height="38" rx="19" fill="${on ? (n ? '#fff3e4' : '#2b211c') : (n ? '#17110e' : '#fffaf4')}" fill-opacity="${on ? 1 : 0.88}"/><circle cx="${r1(-w / 2 + 20)}" cy="5" r="6.5" fill="${c.col}"/><text x="11" y="13" text-anchor="middle" font-size="23" font-weight="650" fill="${on ? (n ? '#2a170f' : '#fff6ec') : (n ? '#f3e7dc' : '#2c2018')}">${esc(txt)}</text></g>`
+  }
+  const figure = i => {
+    const q = tr[i], h = q[0]
+    let body = ''
+    for (const p of ['idle', 'carry', 'fly']) body += shown(q, k => k.pose === p, use(p))
+    body += shown(q, k => k.pose === 'work', `<g>${use('work1')}<animate attributeName="opacity" values="1;0" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g><g opacity="0">${use('work2')}<animate attributeName="opacity" values="0;1" dur="0.9s" calcMode="discrete" repeatCount="indefinite"/></g>`)
+    body = `<g>${body}<animateTransform attributeName="transform" type="translate" values="0 0;0 -1.5;0 -4;0 -5;0 -4;0 -1.5;0 0" dur="${r1(2.6 + i * 0.3)}s" repeatCount="indefinite"/></g>`
+    let turn = '', go = '', grow = ''
+    for (let k = 1; k < q.length; k++) {
+      const a = q[k - 1], b = q[k]
+      if (a.flip !== b.flip) turn += `<animateTransform attributeName="transform" type="scale" ${beg(b.t)} dur="0.01s" fill="freeze" from="${b.flip} 1" to="${b.flip} 1"/>`
+      if (b.move) { go += glide('translate', a, b, b.t, b.move, (x, y, m) => `${r1(mix(x.x, y.x, m))} ${r1(mix(x.y, y.y, m))}`); if (a.u !== b.u) grow += glide('scale', a, b, b.t, b.move, (x, y, m) => (mix(x.u, y.u, m) / 100).toFixed(3)) }
+    }
+    const says = [...new Set(q.map(k => k.say))].filter(v => v !== null).map(v => shown(q, k => k.say === v, plate(i, v))).join('')
+    const y = Math.max(...q.map(k => k.y))
+    return { y, svg: `<g transform="translate(${h.x} ${h.y})">${go}<g transform="scale(${(h.u / 100).toFixed(3)})">${grow}<ellipse rx="65" ry="21" opacity="${n ? 0.5 : 0.28}"/><g transform="scale(${h.flip} 1)">${turn}${body}</g>${says}</g></g>` }
+  }
+  // The ring under whoever works, in that model's colour. By day it does not glow.
+  const rings = CREW.map((c, i) => { const h = home(i); return shown(tr[i], k => k.pose === 'work', `<ellipse cx="${h.x}" cy="${h.y}" rx="${r1(h.u * 0.98)}" ry="${r1(h.u * 0.44)}" fill="${n ? c.col : 'none'}" fill-opacity=".22" stroke="${c.col}" stroke-width="4" stroke-dasharray="14 9"><animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.4s" repeatCount="indefinite"/></ellipse>`) }).join('')
+  const [px, py] = META.portal
+  const job = marks.map(m => `<g opacity="${m.t ? 0 : 1}"><g transform="translate(${px} ${r1(py - 34)})"><rect x="-27" y="-19" width="54" height="38" rx="4" fill="${n ? '#ffb05c' : '#fff6e8'}" fill-opacity="${n ? 0.55 : 1}" stroke="${n ? '#ffe9c8' : '#b5491f'}" stroke-width="2.5"/><path d="${!m.t ? 'M-17 -8h30M-17 1h20M-17 10h26' : m.ok ? 'M-11 1l8 8l15-17' : 'M-9 -9l18 18M9 -9l-18 18'}" fill="none" stroke="${!m.t ? (n ? '#fff3dc' : '#b5491f') : m.ok ? (n ? '#ffffff' : '#2f8a57') : '#d8433b'}" stroke-width="${m.t ? 5 : 3}" stroke-linecap="round" stroke-linejoin="round"/></g>${m.t ? flip2(0, 1, m.t) : ''}${flip2(1, 0, m.end)}</g>`).join('')
+  // The board on the wall: every step in a playbook, just the one model otherwise.
+  const [x0, y0, x1, y1] = META.board, bw = x1 - x0, bh = y1 - y0, ink = n ? '#f3e7dc' : '#2c2018', soft = n ? '#a8988c' : '#7d6b5a', acc = n ? '#ffa35c' : '#b5491f'
+  const cols = steps.length > 4 ? 2 : 1, rh = (bh - 48) / 4, fs = Math.min(17, r1(rh * 0.72))
+  let board = `<rect x="${x0 - 7}" y="${y0 - 7}" width="${r1(bw + 14)}" height="${r1(bh + 14)}" rx="9" fill="${n ? '#0d0a09' : '#8a7560'}"/><rect x="${x0}" y="${y0}" width="${r1(bw)}" height="${r1(bh)}" rx="5" fill="${n ? '#1b1411' : '#fffaf2'}"/><text x="${r1(x0 + 16)}" y="${r1(y0 + 29)}" font-size="21" font-weight="700" fill="${ink}">Fortschritt</text><text x="${r1(x1 - 16)}" y="${r1(y0 + 29)}" text-anchor="end" font-size="17" fill="${soft}">${steps.filter(s => s.status === 'done').length}/${steps.length}</text>`
+  steps.forEach(({ name, status }, k) => {
+    const x = x0 + 16 + (k > 3 ? (bw - 16) / cols : 0), y = y0 + 44 + (k % 4) * rh + rh / 2 + 6
+    const mark = `<text x="${r1(x + 7)}" y="${r1(y)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${status === 'wait' ? soft : status === 'stop' ? '#e05555' : acc}">${{ done: '✓', run: '●', stop: '✕', wait: '○' }[status]}${status === 'run' ? '<animate attributeName="opacity" values="1;.3;1" dur="1s" repeatCount="indefinite"/>' : ''}</text>`
+    board += `${mark}<text x="${r1(x + 22)}" y="${r1(y)}" font-size="${fs}" font-weight="${status === 'run' ? 700 : 500}" fill="${status === 'wait' ? soft : ink}">${esc(name)}</text>`
+  })
+  const log = state.log.slice(-3).map((e, i, all) => { const txt = cut(e.replace('Paket rollt aus', 'Auftrag wird abgeliefert'), 44), y = H - 16 - (all.length - 1 - i) * 27; return `<g opacity="${(0.6 + 0.2 * i).toFixed(1)}"><rect x="10" y="${y - 17}" width="${r1(txt.length * 7.9 + 20)}" height="24" rx="8" fill="${n ? '#17110e' : '#fffaf4'}" fill-opacity=".88"/><text x="20" y="${y}" font-size="14" fill="${ink}">${esc(txt)}</text></g>` }).join('')
+  const defs = Object.entries(FORGE.figs).map(([p, d]) => `<image id="f-${p}" x="${-FW / 2}" y="${r1(-FH * FEET)}" width="${FW}" height="${FH}" href="${d}"/>`).join('')
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" font-family="'Segoe UI', system-ui, sans-serif"><defs>${defs}</defs><image width="${W}" height="${H}" href="${FORGE.bg[n ? 'dunkel' : 'hell']}"/>${board}${rings}${job}${CREW.map((_, i) => figure(i)).sort((a, b) => a.y - b.y).map(o => o.svg).join('')}${log}${note ? `<text x="${W - 12}" y="${H - 8}" text-anchor="end" font-size="11" fill="${ink}" opacity=".45">${esc(note)}</text>` : ''}</svg>`
+}

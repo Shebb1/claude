@@ -38,6 +38,11 @@ test('a message puts the package at the planners, the picker switches designs', 
   expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('claude')
   await ui.select({ key: 'design', value: 'figuren' })
   expect((await ui.find({ type: 'Select', key: 'design' }))?.props.value).toBe('figuren')
+  await ui.select({ key: 'design', value: 'schmiede' })
+  // The forge is drawn from renders; the panel takes at most 131072 characters.
+  const forge = String((await ui.find({ type: 'Svg' }))?.props.source)
+  expect(forge.includes('Fable · nimmt an')).toBe(true)
+  expect(forge.length < 131072).toBe(true)
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☀ Hell')
   await ui.press({ key: 'mode' })
   expect((await ui.find({ type: 'Button', key: 'mode' }))?.text).toBe('☾ Dunkel')

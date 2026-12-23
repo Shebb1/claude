@@ -51,13 +51,14 @@ const EMPTY: FloorState = {
   moving: false,
   movedAt: 0,
   playbook: false,
+  lead: -1,
   stamps: [],
   workers: [],
   counts: { done: 0, tools: 0 },
   log: [],
 }
 
-const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-4' })
+const floor = atom({ plugin: 'midnight-neon', key: 'floor' } as const, EMPTY, { shape: 'floor-5' })
 const design = atom({ plugin: 'midnight-neon', key: 'design' } as const, DEFAULT_DESIGN, { shape: 'design-1' })
 // The drawing's size in percent of what the pane's cells suggest. The engine
 // gives a pane's size in text cells, not pixels: CELL_W and CELL_H are the
@@ -175,6 +176,7 @@ export const register: Register = on => {
         phase: 'work',
         task: e.text.replace(/\s+/g, ' ').slice(0, 80),
         pkg: HOME[chosen],
+        lead: HOME[chosen],
         from: -1,
         moving: true,
         movedAt: Date.now(),
@@ -330,9 +332,9 @@ export const register: Register = on => {
             <Text bold>Halle 3</Text>
             <Text inverse={state.phase === 'work' || state.phase === 'done'}> {statusText(state)} </Text>
           </Box>
-          <Text dimColor wrap="truncate-end">{taskText(state)}</Text>
+          <Text dimColor wrap="truncate-end">{taskText(state, current)}</Text>
           </Box>
-          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now(), false)} alt={describeScene(state)} width={width} height={height} />
+          <Svg source={renderScene(state, current, `${cols}×${rows}`, shade, Date.now(), false)} alt={describeScene(state, current)} width={width} height={height} />
         </Box>
       )
     }
@@ -341,7 +343,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {picker}
-        <Text>{describeScene(state)}</Text>
+        <Text>{describeScene(state, current)}</Text>
         {running.slice(-6).map(w => (
           <Text key={w.id}>
             {stationName(w.station)} · {w.label} · {w.tool || 'arbeitet'}
